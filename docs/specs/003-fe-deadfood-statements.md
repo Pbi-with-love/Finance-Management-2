@@ -2,104 +2,180 @@
 area: fe
 depends_on: [001]
 parallel_with: [002, 004]
-reads: [docs/memory/CONVENTIONS.md, docs/product-brief.md, docs/erd.md, docs/agents/fe.md]
+reads: [docs/memory/CONVENTIONS.md, docs/memory/ARCHITECTURE.md, docs/product-brief.md, docs/erd.md, docs/agents/fe.md]
 ---
 
 # Spec 003: Dead seafood traceability and periodic statements (UI prototype)
 
 ## Goal
-Build PAGE 07 `/dead-seafood` (Phiếu cua chết) and PAGE 08 `/statements` (Bảng kê theo kỳ) from `docs/product-brief.md` as a clickable, responsive prototype on the mock store from spec 001. No backend. PDF and Excel export are visual only.
+Replace the 001 stubs `frontend/src/pages/dead-seafood/index.tsx` (`/dead-seafood`, Phiếu cua chết) and `frontend/src/pages/statements/index.tsx` (`/statements`, Bảng kê theo kỳ) with PAGE 07 and PAGE 08 of `docs/product-brief.md`. Both are clickable, responsive prototypes built on the 001 mock store. There is no backend and no login. PDF and Excel export are visual only.
 
-Read from the brief: sections 3 to 5 and 7 to 10, plus PAGE 07 and PAGE 08 in full. Data shapes follow `docs/erd.md`.
+Read from the brief: sections 3-5 and 7-10, plus PAGE 07 and PAGE 08 in full.
+
+## What 001 already provides (use as-is, do not re-implement)
+- Store: `useStore()` from `@/mock/store` returns every `Db` array: `sales, saleItems, seafoodDead, seafoodDeadItems, statements, statementItems, customers, suppliers, seafood`. It also returns the mutators listed below. Each one throws `Error` with a Vietnamese message, which the page shows with `toast.error(e.message)`.
+  - `createSeafoodDead(input: SeafoodDeadInput): SeafoodDead`, where `SeafoodDeadInput = { supplierId; seafoodId; recordDate; deadQuantity; unitPrice; note: string | null; allocations: { saleItemId; allocatedQuantity }[] }`. It already rejects over-allocation, a supplier/seafood mismatch, and an allocation sum different from `deadQuantity`.
+  - `closeStatement({ type, partyId, startDate, endDate }): Statement`. It builds lines via `buildStatementLines`, snapshots `partyName`, and gives the statement an id `BK0001`…. It throws when there are no lines.
+  - `settleStatement(id)` and `cancelStatement(id)`. Both work only from `CLOSED`. Cancel sets `releasedAt` on that statement's items.
+  - `useDemoState(): 'ready' | 'loading' | 'empty' | 'error'` reads `?demo=`.
+- `@/lib/calc` (relative path `../../lib/calc.ts` from pure files) provides:
+  - `lineAmount(kg, unitPriceVnd)`: ROUND_HALF_UP, computed on grams.
+  - `netQuantity`.
+  - `allocatedQuantity(saleItemId, deadItems)`.
+  - `allocationState(dead, allocated) -> 'NONE' | 'UNRECORDED' | 'PARTIAL' | 'FULL'`.
+  - `activeStatementFor(db, { saleItemId } | { seafoodDeadId })`.
+  - `deadSettlementState(db, seafoodDeadId) -> 'OPEN' | 'CLOSED' | 'SETTLED'`.
+  - `buildStatementLines(db, { type, partyId, startDate, endDate }) -> { lines: DraftStatementLine[]; total }`. It already excludes transactions locked in an active statement and re-includes released ones.
+- `@/lib/format` provides `formatVnd`, `formatQuantity`, `formatPriceThousands`, `formatDate`, `todayBusinessDate`, `addDays`, and `labels.allocation / settlement / statementStatus / statementType / manualDeadRecord`. Every badge text comes from `labels`.
+- Shared components in `@/components/shared/*`, with their props frozen:
+  - `PageHeader`, `FilterBar`, `DataTable`. `DataTable` supports `selectedIds`, `onSelectedIdsChange`, `isRowSelectable`, `renderExpanded`, `mobileCard`, `empty` and `loading`.
+  - `StatusBadge({ tone, icon, children })`, `FinancialSummary({ items })`, `ConfirmDialog`.
+  - `SupplierCombobox`, `CustomerCombobox`, `SeafoodCombobox`.
+  - `DatePicker`, and `DateRangePicker({ value: { from, to } | null, onChange, presets })`. `presets` includes Nửa đầu tháng, Nửa cuối tháng, Cả tháng, 15 ngày qua, and custom via the calendar.
+  - `CurrencyInput({ value, onChange, unit: 'thousand' })`, `QuantityInput`.
+  - `ExportMenu({ fileName, onPrint? })`. PDF and Excel show a toast. In calls `window.print`.
+  - `EmptyState`, `ErrorState`, `LoadingSkeleton`.
+- Toasts: `import { toast } from 'sonner'`.
+- Routes: `/sales/:id` is the sale detail.
 
 ## Acceptance criteria
 Dead seafood, tab 1 "Hàng chết từ khách"
-- [ ] A row exists for every `sale_item` with `dead_quantity > 0`. Columns: customer, sale ID (links to the sale route registered by 001), sale date, supplier, seafood, dead qty, allocated qty, remaining qty, allocation state, checkbox. allocated = sum of its `seafood_dead_items.allocated_quantity`; remaining = dead - allocated.
-- [ ] Allocation state is derived and never stored. It is one of `Chưa ghi nhận` (allocated 0), `Phân bổ một phần` (0 < allocated < dead) or `Đã phân bổ đủ` (allocated = dead). Each state shows as a badge with text and an icon, not colour alone.
-- [ ] Filters: supplier, seafood, customer, sale date range, allocation state. Summary cards: total dead kg, allocated kg, unallocated kg, number of affected customers. All of them follow the active filters.
-- [ ] A grouping control (none / supplier / customer / seafood) shows a group header with each group's dead kg subtotal. Every contributing sale row stays visible under its header.
-- [ ] Rows that are fully allocated have their checkbox disabled. Choosing "Tạo phiếu từ đơn đã chọn" opens a dialog or sheet with: supplier, seafood, one editable allocation quantity per selected row (prefilled with its remaining qty), total allocated qty (auto-summed), record date (default today), compensation unit price (thousands VND/kg, entered on its own and never prefilled from the selling price), and total compensation.
-- [ ] Saving is blocked, with inline Vietnamese errors, when: rows from different suppliers are selected; rows with different seafood are selected; a row's allocation is <= 0 or > its remaining qty; the unit price is missing or negative. The record's dead qty is the sum of the allocations, so "total = record qty" holds by construction.
-- [ ] On save, one `seafood_dead` and N `seafood_dead_items` are added to the store, the tab 1 states update, and a success toast appears. A sale item cannot be over-allocated, even across several records.
+- [ ] There is one row per `saleItem` whose `allocationState` is not `NONE`. Columns: customer, sale ID (a link to `/sales/:id`), sale date, supplier, seafood, dead qty, allocated qty (`allocatedQuantity`), remaining qty, allocation state, and a selection checkbox (via `DataTable` selection).
+- [ ] The allocation state is shown as `StatusBadge` with `labels.allocation[state]`, an icon, and a distinct tone, so it never relies on colour alone. It is never stored.
+- [ ] Filters in `FilterBar`: supplier, seafood, customer, sale date range (`DateRangePicker`), and allocation state. A `FinancialSummary` shows total dead kg, allocated kg, unallocated kg, and the number of affected customers. All of them follow the active filters.
+- [ ] A grouping control offers none, supplier, customer or seafood. Each group gets a header with its dead kg subtotal and its own `DataTable`. All the group tables share the page's `selectedIds`. Every contributing sale row stays visible under its group.
+- [ ] Rows in state `FULL` are not selectable (`isRowSelectable`). "Tạo phiếu từ đơn đã chọn" opens a dialog (`Sheet` on mobile) showing:
+  - supplier and seafood;
+  - an `AllocationTable`: one row per selected sale item with customer, sale ID, date, remaining, and an editable `QuantityInput` prefilled with the remaining qty;
+  - the total allocated qty (summed automatically);
+  - the record date (`DatePicker`, default `todayBusinessDate()`);
+  - the compensation unit price (`CurrencyInput unit="thousand"`, always empty at first and never taken from the selling price);
+  - the total compensation = `lineAmount(total, unitPrice)`.
+- [ ] Save is disabled and inline Vietnamese errors are shown when `validateAllocation` reports any of:
+  - mixed suppliers;
+  - mixed seafood;
+  - an allocation <= 0 or > remaining;
+  - a missing or negative price.
+
+  The record's `deadQuantity` is the sum of the allocations.
+- [ ] Save calls `createSeafoodDead`, shows `toast.success`, clears the selection, and the tab 1 states update. An error thrown by the store goes to `toast.error`.
 
 Dead seafood, tab 2 "Phiếu cua chết của xưởng"
-- [ ] Table columns: record ID, record date, supplier, seafood, dead qty, compensation unit price, compensation amount, linked orders (count), derived settlement state, actions. Expanding a row lists its linked customers, sale IDs, sale dates and allocated qty.
-- [ ] Compensation amount = ROUND_HALF_UP(dead qty × unit price VND), computed per record.
-- [ ] A record with no `seafood_dead_items` shows the badge `Phiếu thủ công (không liên kết)`.
-- [ ] The derived settlement state is one of: `Chưa chốt` (no active statement item), `Đã chốt` (in a CLOSED statement) or `Đã thanh toán` (in a SETTLED statement).
-- [ ] "Tạo phiếu thủ công" opens a form for supplier, record date, seafood, dead qty (> 0, up to 3 decimals) and compensation unit price. If a record already exists with the same supplier, seafood and record date, a warning is shown before saving. Saving stays allowed.
-- [ ] Nowhere on the page is there an approval status (Pending, Approved or Rejected).
+- [ ] Columns:
+  - record ID (`CC0001`…), record date, supplier, seafood, dead qty;
+  - compensation unit price (`formatPriceThousands` + " nghìn/kg");
+  - compensation amount (`lineAmount(deadQuantity, unitPrice)`);
+  - linked orders (count);
+  - settlement state (`StatusBadge` with `labels.settlement[deadSettlementState(...)]`);
+  - actions: delete via `DeleteDialog` → `deleteSeafoodDead`. A record in an active statement shows `blockedReason`.
+
+  `renderExpanded` lists each linked customer, sale ID link, sale date and allocated qty.
+- [ ] A record with no `seafoodDeadItems` shows `StatusBadge` with `labels.manualDeadRecord`.
+- [ ] "Tạo phiếu thủ công" opens a form with supplier, record date, seafood, dead qty (> 0, up to 3 decimals) and compensation price. When `findDuplicateManual` finds a record with the same supplier, seafood and record date, a warning `Alert` lists those IDs. Saving is still allowed, and calls `createSeafoodDead` with `allocations: []`.
+- [ ] There is no approval status (Pending/Approved/Rejected) anywhere.
 
 Statements, tab "Tạo bảng kê"
-- [ ] The form has: type (Khách hàng / Xưởng), party combobox (customer or supplier, depending on type), start date, end date, and presets `Nửa đầu tháng` (1–15), `Nửa cuối tháng` (16–last day), `Cả tháng`, `15 ngày gần nhất` (today−14 to today) and `Tùy chọn`. Presets are computed from today in Asia/Ho_Chi_Minh.
-- [ ] "Xem trước" renders `StatementPreview` without writing anything to the store.
-- [ ] The customer preview has: name, period, and one line per unlocked `sale_item` of that customer's sales in the period, with columns sale date, seafood, sold qty, dead qty, net qty, unit price, line amount = ROUND_HALF_UP(net × price), and a total payable equal to the sum of the line amounts. No supplier name or column appears anywhere in the customer preview or its print view.
-- [ ] The supplier preview has: name, period, and one line per unlocked `seafood_dead` of that supplier in the period (linked and manual), with columns record date, seafood, dead qty, compensation price, compensation amount, and a total. It has no purchase, debt or inventory figures. Each line can expand to show its linked customers and sales (internal traceability). The expansion is hidden when printing.
-- [ ] A transaction is "locked" when a statement item with `released_at` = null references it and that item's statement is CLOSED or SETTLED. Locked transactions never appear in a new preview, so no transaction can be in two active statements.
-- [ ] Unlocked transactions of the same party dated before the start date are listed separately as `Giao dịch kỳ trước chưa chốt`. They are included only after the admin ticks a checkbox and confirms in a `ConfirmDialog`.
-- [ ] Closing a supplier statement when that supplier has tab 1 rows with remaining qty > 0 in the period shows those kg in the close confirmation, as a warning. Closing stays allowed.
-- [ ] "Chốt bảng kê" (after `ConfirmDialog`) adds a `statements` row (status CLOSED, `party_name` snapshot, `closed_at`) and snapshot `statement_items`, then switches to the history tab. "Xuất PDF", "Xuất Excel" (`ExportMenu`, toast only) and "In" (`window.print()`) are available on the preview.
+- [ ] The form has: a type toggle (`labels.statementType`), a party (`CustomerCombobox` or `SupplierCombobox`, depending on type; changing the type clears the party), and a period (`DateRangePicker presets`, default Cả tháng of the current month).
+- [ ] "Xem trước" renders `StatementPreview` from `buildStatementLines(...)`. Nothing is written to the store.
+- [ ] The customer preview shows the party, the period, and rows with sale date, seafood, sold qty, dead qty, net qty (`netQuantity`), unit price, and amount, plus a total payable. No supplier name or column appears in the customer preview or its print view.
+- [ ] The supplier preview shows the party, the period, and rows with record date, seafood, dead qty, compensation price, and amount, plus a total. It has no purchase, debt or inventory figures. Each row expands to show its linked customers and sales (internal traceability). That expansion carries `print:hidden`.
+- [ ] Late-entered transactions are `lateLines(db, params)`: the same party's unlocked transactions dated before the start date. They are listed in a collapsible `Giao dịch kỳ trước chưa chốt` with their count. To include them, the admin ticks a checkbox and confirms in a `ConfirmDialog`. Close is then called with `startDate` set to the earliest late date, and the preview shows this widened period.
+- [ ] When "Chốt bảng kê" is clicked, a `ConfirmDialog` opens. For a supplier, it also shows `unallocatedKg(db, supplierId, start, end)` as a warning when that value is > 0. This is a warning only. Confirming calls `closeStatement`, shows `toast.success` with the new `BK…` id, and switches to the history tab.
+- [ ] The preview has `ExportMenu` with `fileName` = `bang-ke-<partyName>-<start>-<end>`.
 
 Statements, tab "Lịch sử chốt sổ"
-- [ ] Columns: statement ID, type, party name (from the snapshot), period, total, closed date, state badge (`Đã chốt` / `Đã thanh toán` / `Đã hủy`), actions.
-- [ ] Actions: view details (read-only snapshot, not editable), download PDF/Excel (toast), mark settled (CLOSED only, sets `settled_at`, after a confirm), and cancel (CLOSED only, after a confirm). Cancelling sets `released_at` on its items, which makes those transactions eligible again. SETTLED and CANCELLED statements cannot be cancelled. There is no partial payment.
+- [ ] `DataTable` columns: ID, type, `partyName`, period, total, closed date, state (`StatusBadge` with `labels.statementStatus`), and actions. Filters: type and state.
+- [ ] Actions:
+  - View details opens a read-only `StatementPreview` of the snapshot `statementItems`, with no inputs.
+  - `ExportMenu`.
+  - Mark settled (`CLOSED` only) opens a `ConfirmDialog` and then calls `settleStatement`.
+  - Cancel (`CLOSED` only) opens a destructive `ConfirmDialog` and then calls `cancelStatement`.
+
+  SETTLED and CANCELLED statements show no settle or cancel action. There is no partial payment.
 
 Both pages
-- [ ] Desktop at 1440px uses compact tables. Mobile at 390px replaces the wide tables with record cards, uses full-width inputs, keeps primary actions visible (sticky bottom bar), and has no horizontal scroll in forms. Quantity inputs use `inputmode="decimal"`.
-- [ ] The empty state for filters with no rows and the validation states are designed. Everything works by keyboard, with a visible focus indicator.
-- [ ] Number and date formats follow brief section 5 through `@/lib/format`: `3.605.000 ₫`, `1,250 kg`, `DD/MM/YYYY`.
+- [ ] `?demo=loading|empty|error` renders `LoadingSkeleton` / `EmptyState` / `ErrorState` (via `useDemoState`).
+- [ ] At 1440 px, tables are compact. At 390 px:
+  - `DataTable mobileCard` record cards are used;
+  - inputs are full width;
+  - primary actions sit in a sticky bar placed above the 001 mobile bottom nav;
+  - forms never scroll horizontally.
+- [ ] Every action works from the keyboard, with a visible focus indicator.
 - [ ] `npm test` and `npm run build` pass.
 
 ## Decisions (Opus's call, override if wrong)
-- The pure logic lives in `pages/dead-seafood/allocation.ts` and `pages/statements/statement.ts`. Both are plain TS with relative `.ts` imports (`../../lib/calc.ts`) so that `node --test` can import them. Why: unit tests without a bundler.
-- Quantity comparisons use integer grams (`Math.round(kg*1000)`), unless `calc.ts` already provides this. Why: avoids float errors in `remaining`.
-- Record qty = sum of allocations, so it is never entered separately for linked records. Why: the "total = record qty" constraint then holds by construction.
-- The duplicate-manual warning matches same supplier + seafood + record date, and it warns without blocking. Why: the brief says "potentially duplicated", which means a warning.
-- Late-entered transactions are all unlocked transactions of the party dated before the start date. Why: the ERD has no entry timestamp to tell "late" apart from "old".
-- The unallocated warning on supplier close is a warning, not a block. Why: the brief says "Provide warnings".
-- Writes go through the setters of `useStore()` if 001 exposes them. Otherwise the page keeps local `useState` seeded from the store and reports the gap. Why: the scope forbids editing `mock/`.
-- `AllocationTable` lives in `pages/dead-seafood/AllocationTable.tsx` and `StatementPreview` in `pages/statements/StatementPreview.tsx`. Why: the agreed layout puts them in this spec's folders.
-- Print uses `window.print()` with `print:hidden` on the chrome and the traceability rows. Export is toast only. Why: export is visual only.
-- Tabs are local state, not URL state. Why: nothing needs deep links to a tab.
+- Pure logic lives in `pages/dead-seafood/allocation.ts` and `pages/statements/statement.ts`. Each imports only the relative `../../lib/calc.ts` and `../../mock/types.ts`, so `node --test` can import them. Why: unit tests run without a bundler.
+- `allocation.ts` exports:
+  - `deadRows(db)` → rows `{ saleItem, sale, allocated, remaining, state }` for state not `NONE`;
+  - `validateAllocation(rows, quantities: Record<saleItemId, number>, unitPrice)` → `{ form: string[]; byRow: Record<string, string> }`;
+  - `findDuplicateManual(seafoodDead, { supplierId, seafoodId, recordDate })` → `SeafoodDead[]`.
+
+  Why: inline errors appear before the store throws. Over-allocation itself is enforced by the store.
+- `statement.ts` exports:
+  - `lateLines(db, params)` = `buildStatementLines` over `startDate '0000-01-01'`..`addDays(start, -1)`;
+  - `unallocatedKg(db, supplierId, start, end)` = sum of `remaining` for that supplier's sale items with a sale date in range.
+
+  Why: both reuse the 001 logic and add no new rules.
+- Late items are included by widening `startDate` to the earliest late date. Why: `closeStatement` takes only a date range and `mock/` is out of scope. Every item between that date and the start is by definition a late item, so the result is identical.
+- The unallocated warning on supplier close only warns and never blocks. Why: the user confirmed this.
+- The duplicate-manual warning matches same supplier + seafood + record date and does not block. Why: the brief says "potentially duplicated".
+- Date presets come from `DateRangePicker presets`. No preset function of our own. Why: 001 already ships Nửa đầu/Nửa cuối/Cả tháng/15 ngày qua.
+- `AllocationTable` lives in `pages/dead-seafood/AllocationTable.tsx` and `StatementPreview` in `pages/statements/StatementPreview.tsx`. `StatementPreview` takes the props `{ type: StatementType; partyName: string; startDate: string; endDate: string; lines: DraftStatementLine[]; total: number; renderTrace?: (line) => ReactNode }`. Snapshot `StatementItem`s satisfy `DraftStatementLine`. Why: one component serves both preview and history.
+- Tabs are local state (`Tabs`), not URL state. Why: no deep link to a tab is needed.
 
 ## Scope
 - May edit: `frontend/src/pages/dead-seafood/`, `frontend/src/pages/statements/`, `tests/fe-003-*`
-- Must not touch: router, layout, `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/mock/`, `package.json`, configs, `backend/`, `docs/`
+- Must not touch: `frontend/src/app/`, `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/mock/`, `package.json`, configs, `backend/`, `docs/`
 
 ## Tests (written test-first by the area worker)
-Worker commits `test(003)` red first; tests are read-only after that commit.
-- `tests/fe-003-allocation.test.mjs` covers: derived states (0, partial, full); rejecting a mixed supplier, mixed seafood, over-remaining or <= 0 allocation; over-allocation across two records; ROUND_HALF_UP compensation (for example 1,255 kg × 175.500 = 220.253 ₫, half-up at .5); the duplicate-manual match.
-- `tests/fe-003-statements.test.mjs` covers: preset ranges (1–15, 16–28 in February 2027, 16–31, last 15 days); customer lines and total (net × price, rounded per line); customer lines carrying no supplier field; supplier lines including manual records; locked items being excluded while CANCELLED/released items are included again; late items detected before the start date; cancel allowed only from CLOSED.
-- Runner: the existing `node --test tests/*.test.mjs`. No setup needed.
+Worker commits `test(003)` red first; tests are read-only after that commit. Fixtures are small hand-built `Db` objects, or `createSeedDb('2026-12-13')` from `../frontend/src/mock/data.ts`.
+- `tests/fe-003-allocation.test.mjs`:
+  - `deadRows` gives the remaining qty and states UNRECORDED/PARTIAL/FULL, and leaves out NONE rows;
+  - `validateAllocation` rejects mixed suppliers, mixed seafood, 0, over-remaining (after an earlier record), and a missing price, and accepts a valid partial allocation;
+  - `findDuplicateManual` matches same supplier+seafood+date and ignores a different date.
+- `tests/fe-003-statements.test.mjs`:
+  - `lateLines` returns only unlocked transactions dated before the start, and ignores those in an active statement;
+  - a cancelled statement's items show up again;
+  - `unallocatedKg` sums only that supplier's remaining in range;
+  - customer lines from `buildStatementLines` have no supplier key.
+- Runner: the existing `node --test tests/*.test.mjs`.
 
 ## Contract changes
 - none (mock data only)
 
 ## Boundaries
-- Always: run tests before reporting, follow `docs/memory/CONVENTIONS.md`, Vietnamese UI text, reuse the shared components and `@/lib/format` / `calc` from 001, smallest diff that passes
-- Ask first (via `orca orchestration ask`): new dependencies, edits outside scope (for example a missing shared component or a missing store setter. Work around it locally first and report it), a test or contract that looks wrong
-- Never: edit or delete tests after the red commit, write docs/memory or docs/specs, commit secrets, push or merge, add approval statuses or a stored allocation/seafood_dead status, show supplier data on the customer statement, add partial payments
+- Always: run tests before reporting, follow `docs/memory/CONVENTIONS.md`, Vietnamese UI text, use the 001 store mutators, `calc`, `format`, `labels` and shared components instead of re-implementing them, smallest diff that passes
+- Ask first (via `orca orchestration ask`): new dependencies, edits outside scope, a test that looks wrong
+- Never: edit or delete tests after the red commit, write docs/memory or docs/specs, push or merge, add approval statuses or a stored allocation/settlement status, show supplier data on a customer statement, add partial payments, add any login
 
 ## Open questions
-- Should over-allocation and closing with unallocated dead seafood be hard blocks? Default: over-allocation is blocked and the unallocated warning only warns.
-- Should a statement ID have a human code (for example `BK-2026-001`)? Default: show the mock id. New local statements get `BK-<yyyy>-<seq>`.
+- Late items widen the stored period of the statement (see Decisions). Keeping the chosen period and still including the late items needs a `closeStatement` option in 001's store. Default: widen, and record it as a follow-up.
 
 ## Commands
 - Test: `npm test`
 - Build: `npm run build`
-- Run: `npm run dev:web -- --host 127.0.0.1 --port 5901 --strictPort`
+- Run: `npm run dev:web` (Vite on `http://127.0.0.1:5901` per `vite.config.ts`; check with `lsof -nP -iTCP:5901 -sTCP:LISTEN` first)
 
 ## Playwright
-Use `playwright-cli` at viewports 1440x900 and 390x844. Screenshots go to `artifacts/screenshots/003/`.
-1. `http://127.0.0.1:5901/dead-seafood`, tab 1: tick 2 rows from the same supplier and seafood, then click "Tạo phiếu từ đơn đã chọn". Lower one allocation, enter price 120, and save. Expected: a toast, one row now `Phân bổ một phần`, and the new record in tab 2 with its expanded links visible. Also tick rows from 2 suppliers. Expected: an inline error, and save is disabled. Screenshots `dead-seafood-1440.png` and `dead-seafood-390.png`.
-2. `http://127.0.0.1:5901/statements`: choose Khách hàng, pick a customer, choose preset `Cả tháng`, and click "Xem trước". Expected: lines, a total, and no supplier name. Then "Chốt bảng kê" and confirm. Expected: the statement appears in "Lịch sử chốt sổ" as `Đã chốt`. Mark it settled. Expected: `Đã thanh toán`, and cancel is no longer available. Screenshots `statements-1440.png` and `statements-390.png`.
+Use `playwright-cli` at 1440x900 and 390x844. Screenshots go to `artifacts/screenshots/003/`.
+1. `/dead-seafood`, tab 1:
+   - Tick 2 rows with the same supplier and seafood that both have remaining > 0. Click "Tạo phiếu từ đơn đã chọn", lower one allocation, enter price 120, save. Expect: a toast, that row now shows `Phân bổ một phần`, and the new `CC…` record appears in tab 2 with its linked sales visible when expanded.
+   - Tick rows from 2 suppliers. Expect: an inline error, and Save disabled.
+   - Screenshots: `dead-seafood-1440.png`, `dead-seafood-390.png`.
+2. `/statements`:
+   - Choose Khách hàng, pick a customer, Cả tháng, Xem trước. Expect: rows and a total, with no supplier name.
+   - Chốt bảng kê, then confirm. Expect: the new `BK…` row in Lịch sử chốt sổ as `Đã chốt`.
+   - Mark it settled. Expect: `Đã thanh toán`, and no cancel action.
+   - Switch to Xưởng with a supplier that has unallocated dead kg in the period, then Chốt bảng kê. Expect: the warning in the confirm dialog.
+   - Screenshots: `statements-1440.png`, `statements-390.png`.
+3. `/statements?demo=error`. Expect: `ErrorState`.
 
 ## Evidence required in worker_done (one consolidated report)
 - Files changed + commit sha
 - Per-subtask evidence (each implementer, tester)
 - Test-commit SHA; test output re-run by the worker lead (command + pass/fail counts)
-- Playwright screenshots/paths (if UI)
-- Open issues / assumptions, including any gap found in 001 (missing shared component, store setter or route)
+- Playwright screenshots/paths
+- Open issues / assumptions, including any 001 gap found
 
 ## Failure semantics
 Non-zero test exit or a test changed after the red commit = Task failed (not a deliverable).
