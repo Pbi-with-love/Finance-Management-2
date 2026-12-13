@@ -5,10 +5,10 @@ parallel_with: []
 reads: [docs/memory/CONVENTIONS.md, docs/product-brief.md, docs/erd.md]
 ---
 
-# Spec 001: FE foundation (design system, shell, shared components, mock store, routing, login)
+# Spec 001: FE foundation (design system, shell, shared components, mock store, routing)
 
 ## Goal
-Lay the base of a clickable, responsive UI prototype of the Seafood Management System (`docs/product-brief.md`, data model `docs/erd.md`): tokens, app shell, shared components, formatting/calculation, an in-memory Vietnamese mock store, every route (stub pages) and the working login page (PAGE 01). Specs 002-004 build pages on top of this and never edit router, layout, shared, lib, mock, package.json or configs, so every interface below is frozen once this spec merges.
+Lay the base of a clickable, responsive UI prototype of the Seafood Management System (`docs/product-brief.md`, data model `docs/erd.md`): tokens, app shell, shared components, formatting/calculation, an in-memory Vietnamese mock store, every route (stub pages). There is NO login (user decision 2026-12-13; brief PAGE 01 is out of scope). Specs 002-004 build pages on top of this and never edit router, layout, shared, lib, mock, package.json or configs, so every interface below is frozen once this spec merges.
 
 FE only: no backend, no API calls, no real auth, no `CONTRACTS.md` change. Ignore Prisma, server and TanStack Query parts of the brief.
 
@@ -30,8 +30,8 @@ FE only: no backend, no API calls, no real auth, no `CONTRACTS.md` change. Ignor
 
 ### App shell (brief section 6)
 - [ ] `frontend/src/app/layout/AppLayout.tsx`: desktop (>= `lg`) fixed `AppSidebar` 240px, collapsible to 72px (icons + tooltips), `AppHeader` 64px, content padding `px-4 md:px-6 lg:px-8`, `<Outlet/>`, sonner `<Toaster/>`.
-- [ ] Sidebar: logo + "Hải Sản SMS", nav groups exactly as brief section 6 (Tổng quan: Dashboard; Quản lý danh mục: Khách & xưởng, Danh mục hải sản; Giao dịch: Bảng giá hằng ngày, Phiếu khách, Phiếu cua chết; Tài chính: Bảng kê theo kỳ; Hệ thống: Sao lưu & dữ liệu), active item highlighted (also matches nested routes), bottom: admin profile, Đăng xuất (-> `logout()` then `/login`), collapse toggle.
-- [ ] Header: hamburger (< `lg`) opening the same nav in a left `Sheet`; `Breadcrumbs` built from route `handle.crumb`; business date "Thứ Bảy, 13/12/2026" (Asia/Ho_Chi_Minh); profile dropdown (Đăng xuất).
+- [ ] Sidebar: logo + "Hải Sản SMS", nav groups exactly as brief section 6 (Tổng quan: Dashboard; Quản lý danh mục: Khách & xưởng, Danh mục hải sản; Giao dịch: Bảng giá hằng ngày, Phiếu khách, Phiếu cua chết; Tài chính: Bảng kê theo kỳ; Hệ thống: Sao lưu & dữ liệu), active item highlighted (also matches nested routes), bottom: admin profile, collapse toggle. No logout.
+- [ ] Header: hamburger (< `lg`) opening the same nav in a left `Sheet`; `Breadcrumbs` built from route `handle.crumb`; business date "Thứ Bảy, 13/12/2026" (Asia/Ho_Chi_Minh); static label "Quản trị viên".
 - [ ] Mobile (< `lg`): fixed bottom bar with 4 quick links: Tạo phiếu (`/sales/create`), Bảng giá (`/prices`), Cua chết (`/dead-seafood`), Bảng kê (`/statements`); content gets bottom padding so nothing hides behind it. The bar is hidden on `/sales/create` (spec 002 owns its own sticky action bar there).
 - [ ] No horizontal page scroll at 390px on any route.
 
@@ -42,7 +42,6 @@ FE only: no backend, no API calls, no real auth, no `CONTRACTS.md` change. Ignor
 | Route | Component file (default export) | Crumb |
 |---|---|---|
 | `/` | redirect to `/dashboard` | |
-| `/login` (outside AppLayout) | `pages/login/index.tsx` | |
 | `/dashboard` | `pages/dashboard/index.tsx` | Tổng quan |
 | `/partners` | `pages/partners/index.tsx` | Khách & xưởng |
 | `/partners/customers/:id` | `pages/partners/customer-detail.tsx` | Chi tiết khách hàng |
@@ -58,15 +57,7 @@ FE only: no backend, no API calls, no real auth, no `CONTRACTS.md` change. Ignor
 | `*` | inline NotFound (EmptyState + link to `/dashboard`) | Không tìm thấy |
 
   Detail/create crumbs nest under their list crumb (e.g. Phiếu khách / Tạo phiếu khách).
-- [ ] Every non-login page file is a stub: `PageHeader` with the brief's Vietnamese title + `EmptyState` "Trang đang được thiết kế". Specs 002-004 replace stub bodies only.
-
-### Login (PAGE 01)
-- [ ] Centered card on `bg-background`: logo, "Hải Sản SMS", subtitle "Hệ thống quản lý nội bộ", fields "Tên đăng nhập" and "Mật khẩu" with show/hide toggle (aria-label "Hiện mật khẩu"/"Ẩn mật khẩu"), button "Đăng nhập", muted hint "Bản mẫu: admin / admin123". No registration, social login or marketing.
-- [ ] Empty field -> inline error under the field ("Vui lòng nhập tên đăng nhập" / "Vui lòng nhập mật khẩu"), via react-hook-form + zod.
-- [ ] Submit shows loading state (button disabled, spinner, "Đang đăng nhập…") for the ~600ms `login()` delay.
-- [ ] Wrong credentials -> destructive alert "Tên đăng nhập hoặc mật khẩu không đúng" (icon + text, not color only); password field cleared and focused.
-- [ ] `/login?expired=1` -> warning alert "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-- [ ] `admin` / `admin123` -> navigate to `/dashboard`; header shows "Quản trị viên".
+- [ ] Every page file is a stub: `PageHeader` with the brief's Vietnamese title + `EmptyState` "Trang đang được thiết kế". Specs 002-004 replace stub bodies only.
 
 ### Shared components (`frontend/src/components/shared/<Name>.tsx`, named exports, frozen props)
 All keyboard accessible, visible focus ring (`--ring`), labels/aria on icon buttons, Vietnamese text. Dates are `YYYY-MM-DD` strings, money is integer VND, quantities are kg numbers.
@@ -90,7 +81,7 @@ All keyboard accessible, visible focus ring (`--ring`), labels/aria on icon butt
 - [ ] Toasts: pages import `toast` from `sonner` directly; no wrapper.
 
 ### Interaction states
-- [ ] `useDemoState(): 'ready' | 'loading' | 'empty' | 'error'` exported from `frontend/src/mock/store.tsx`, read from the `?demo=` query param (default `ready`), so any page can show its loading/empty/error/network-failure state in the prototype. Store mutators are synchronous (except `login`).
+- [ ] `useDemoState(): 'ready' | 'loading' | 'empty' | 'error'` exported from `frontend/src/mock/store.tsx`, read from the `?demo=` query param (default `ready`), so any page can show its loading/empty/error/network-failure state in the prototype. Store mutators are synchronous.
 - [ ] Shared inputs/buttons show hover, focus-visible, disabled and `invalid` (destructive border + `aria-invalid`) states.
 
 ### Formatting and calculation (pure, unit tested)
@@ -110,8 +101,7 @@ All keyboard accessible, visible focus ring (`--ring`), labels/aria on icon butt
 - [ ] `frontend/src/mock/types.ts`: camelCase types following `docs/erd.md`: `Customer`, `Supplier`, `Seafood` (`category: 'CRAB' | 'SHRIMP' | 'OTHER'`), `Sale` (`note: string | null`), `SaleItem`, `SeafoodDead` (`note`), `SeafoodDeadItem`, `Statement` (`customerId`/`supplierId` nullable, `partyName`, `status`, `closedAt`, `settledAt`), `StatementItem` (`saleItemId`/`seafoodDeadId` nullable, snapshots, `releasedAt`), plus `DailyPrice { seafoodId; customerId: string | null; priceDate; unitPrice; updatedAt }`, `BackupRecord { id; createdAt; kind: 'MANUAL' | 'AUTO'; sizeKb }`, and `Db` (one array per entity: `customers, suppliers, seafood, dailyPrices, sales, saleItems, seafoodDead, seafoodDeadItems, statements, statementItems, backups`). Union string types only (no `enum`).
 - [ ] `frontend/src/mock/data.ts`: pure module (relative `.ts` imports only, no React, no `@/`), `export function createSeedDb(today: string): Db`, deterministic (no `Math.random`), dates relative to `today` over the last 45 days. Content: 8 customers (realistic Vietnamese names such as "Nhà hàng Biển Xanh", "Chị Lan chợ Bến Thành", 1 inactive), 4 suppliers ("Xưởng Cà Mau", "Xưởng Năm Căn", ..., 1 inactive), 8 seafood (Cua gạch, Cua đơn, Cua y, Cua thịt, Tôm, Tôm xấu, Ghẹ, Ốc hương; 1 inactive), general prices for every day (prices 120-450 nghìn/kg drifting day to day) except 2 seafood missing today, a few customer-specific prices, ~40 sales with 1-4 items across suppliers (some with dead quantity), ~6 dead records (fully allocated, partially allocated, 1 manual unlinked), statements: customer CLOSED, customer SETTLED, supplier CLOSED, 1 CANCELLED (items released), 2 backups. Invariants hold: dead <= sold, allocations <= dead per sale item and sum to the record quantity for linked records, supplier/seafood of allocations match their record, no transaction in two active statements, statement totals equal the sum of their items.
 - [ ] Readable ids, shown as-is in the UI: customers `KH001`, suppliers `XU001`, seafood `HS001`, sales `PK0001`, sale items `PK0001-1`, dead records `CC0001`, dead items `CC0001-1`, statements `BK0001`, backups `SL0001`. The store generates the next number for new records.
-- [ ] `frontend/src/mock/store.tsx`: `StoreProvider` (state seeded with `createSeedDb(todayBusinessDate())`, in memory, reset on reload) and `useStore()` returning `Db & { session: { username: string } | null }` plus these mutators (throw `Error` with a Vietnamese message on rule violations; pages show it):
-  - `login(username, password): Promise<boolean>` (~600ms; true only for admin/admin123), `logout()`.
+- [ ] `frontend/src/mock/store.tsx`: `StoreProvider` (state seeded with `createSeedDb(todayBusinessDate())`, in memory, reset on reload) and `useStore()` returning `Db` plus these mutators (throw `Error` with a Vietnamese message on rule violations; pages show it):
   - `addCustomer(name)`, `updateCustomer(id, { name })`, `setCustomerActive(id, active)`; same trio for suppliers (`addSupplier` ...) ; `addSeafood({ name, category })`, `updateSeafood(id, { name, category })`, `setSeafoodActive(id, active)`. Names unique after trim + case-insensitive compare ("Tên đã tồn tại"). Each add returns the new record.
   - `saveDailyPrices(entries: { seafoodId; customerId: string | null; priceDate; unitPrice }[])` upserts by (seafoodId, customerId, priceDate) and stamps `updatedAt`; `removeDailyPrice(seafoodId, customerId, priceDate)`.
   - `createSale(input: SaleInput): Sale`, `updateSale(id, input)`, `deleteSale(id)` where `SaleInput = { customerId; saleDate; note: string | null; items: { supplierId; seafoodId; soldQuantity; deadQuantity; unitPrice }[] }`. Rejects empty items, dead > sold, negative values; update/delete rejected when an item is allocated or in an active statement. Unit prices are stored as given (never recalculated from daily prices).
@@ -125,7 +115,6 @@ All keyboard accessible, visible focus ring (`--ring`), labels/aria on icon butt
 ## Decisions (Opus's call, override if wrong)
 - Root `tsconfig.json` becomes the frontend (bundler, noEmit) config and backend emit moves to `tsconfig.node.json` — shadcn CLI reads root `tsconfig.json` for aliases, and NodeNext cannot resolve extension-less `@/` imports.
 - Readable sequential ids (`PK0001`) instead of UUIDs — the brief shows "Sale ID" in tables; UUIDs are unreadable in a prototype.
-- No route guard; login only sets `session` — every route stays directly reachable for review and the Playwright sweep.
 - Mock data relative to today's business date — dashboard and "today's prices" look alive on any day; tests pin `today`.
 - Store in React context, in memory, synchronous mutators that throw on rule violations — smallest model that still lets pages show validation errors; persistence is not asked for.
 - Loading/empty/error states shown via `?demo=` query param — no network exists, so this is the cheapest way to make the states clickable.
@@ -156,7 +145,6 @@ Worker commits `test(001)` red first; tests are read-only after that commit.
 - Never: edit or delete tests after the red commit, write docs/memory or docs/specs, commit secrets, push or merge, call any API, implement page content for pages 02-09.
 
 ## Open questions
-- Login credentials `admin` / `admin123` shown as a hint on the page — fine for an internal prototype; default: keep the hint.
 - Should the mock store persist to `localStorage` across reloads? Default: no, in memory only (as instructed).
 
 ## Commands
@@ -166,12 +154,9 @@ Worker commits `test(001)` red first; tests are read-only after that commit.
 ## Playwright
 UI flows to verify with `playwright-cli` against `http://127.0.0.1:5901`. Screenshots go to `artifacts/screenshots/001/`.
 1. Viewport 1440x900 and 390x844: visit every route in the routing table (use `/partners/customers/KH001`, `/partners/suppliers/XU001`, `/sales/PK0001`, and `/nope` for NotFound) -> page renders its title/crumb, no console errors, `document.documentElement.scrollWidth <= innerWidth` -> screenshot `<route>-<width>.png`.
-2. 1440: `/login` -> submit empty -> both inline errors; `admin` / `wrong` -> loading then "Tên đăng nhập hoặc mật khẩu không đúng"; toggle show password -> input type text; `admin` / `admin123` -> URL `/dashboard`, header shows "Quản trị viên".
-3. 1440: `/login?expired=1` -> session-expired alert visible.
-4. 1440: `/sales` -> sidebar "Phiếu khách" active; collapse toggle -> sidebar 72px with icon tooltips; breadcrumb on `/sales/create` reads "Phiếu khách / Tạo phiếu khách".
-5. 390: `/dashboard` -> hamburger opens drawer -> tap "Danh mục hải sản" -> URL `/seafood`, drawer closed; bottom bar visible with 4 links; on `/sales/create` bottom bar hidden.
-6. 1440: `/dashboard?demo=loading`, `?demo=empty`, `?demo=error` -> stub page still renders (pages own their states; this checks the hook does not crash) -> screenshot of a page using `LoadingSkeleton`, `EmptyState`, `ErrorState` (a temporary demo inside the dashboard stub is fine and is replaced by spec 004).
-7. Logout from the profile menu -> URL `/login`.
+2. 1440: `/sales` -> sidebar "Phiếu khách" active; collapse toggle -> sidebar 72px with icon tooltips; breadcrumb on `/sales/create` reads "Phiếu khách / Tạo phiếu khách".
+3. 390: `/dashboard` -> hamburger opens drawer -> tap "Danh mục hải sản" -> URL `/seafood`, drawer closed; bottom bar visible with 4 links; on `/sales/create` bottom bar hidden.
+4. 1440: `/dashboard?demo=loading`, `?demo=empty`, `?demo=error` -> stub page still renders (pages own their states; this checks the hook does not crash) -> screenshot of a page using `LoadingSkeleton`, `EmptyState`, `ErrorState` (a temporary demo inside the dashboard stub is fine and is replaced by spec 004).
 
 ## Evidence required in worker_done (one consolidated report)
 - Files changed + commit sha
