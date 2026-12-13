@@ -73,6 +73,7 @@ import {
   deadSettlementState,
   lineAmount,
 } from '@/lib/calc'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import {
   formatDate,
   formatPriceThousands,
@@ -1373,7 +1374,12 @@ export default function DeadSeafoodPage() {
         title="Tạo phiếu cua chết từ đơn khách"
         description="Kiểm tra số lượng phân bổ theo từng dòng phiếu khách và nhập đơn giá đối soát với xưởng."
       >
-        <form onSubmit={handleAllocSubmit} className="space-y-4">
+        <form
+          onSubmit={handleAllocSubmit}
+          data-entry-nav
+          onKeyDownCapture={(e) => onEntryKeyDown(e)}
+          className="space-y-4"
+        >
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-muted/40 p-3 sm:grid-cols-2">
             <div>
               <p className="text-xs text-muted-foreground">Xưởng</p>
@@ -1525,7 +1531,12 @@ export default function DeadSeafoodPage() {
         title="Tạo phiếu cua chết thủ công"
         description="Ghi nhận hàng chết trực tiếp với xưởng khi không truy xuất từ phiếu khách."
       >
-        <form onSubmit={handleManualSubmit} className="space-y-4">
+        <form
+          onSubmit={handleManualSubmit}
+          data-entry-nav
+          onKeyDownCapture={(e) => onEntryKeyDown(e)}
+          className="space-y-4"
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="manual-supplier">Xưởng</Label>

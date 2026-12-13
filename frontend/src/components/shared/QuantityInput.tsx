@@ -23,6 +23,7 @@ export const QuantityInput = React.forwardRef<
     invalid = false,
     className,
     onBlur,
+    onFocus,
     disabled,
     ...rest
   },
@@ -50,6 +51,10 @@ export const QuantityInput = React.forwardRef<
         disabled={disabled}
         aria-invalid={invalid || rest['aria-invalid'] || undefined}
         value={text}
+        onFocus={(e) => {
+          e.currentTarget.select()
+          onFocus?.(e)
+        }}
         onBlur={(e) => {
           if (value !== null) {
             setText(formatValue(value))

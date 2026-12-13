@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -95,9 +95,6 @@ export function EditablePriceTable({
   onBlurEmpty,
   onOpenHistory,
 }: EditablePriceTableProps) {
-  const desktopInputRefs = useRef<Array<HTMLInputElement | null>>([])
-  const mobileInputRefs = useRef<Array<HTMLInputElement | null>>([])
-
   const savedMap = useMemo(() => {
     const map = new Map<string, DailyPrice>()
     for (const row of dailyPrices) {
@@ -144,23 +141,6 @@ export function EditablePriceTable({
     clearedKeys,
   ])
 
-  const handleKeyDown = (
-    refs: React.MutableRefObject<Array<HTMLInputElement | null>>,
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      const next = refs.current[index + 1]
-      if (next) {
-        next.focus()
-        next.select()
-      } else {
-        e.currentTarget.blur()
-      }
-    }
-  }
-
   return (
     <>
       <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
@@ -177,7 +157,7 @@ export function EditablePriceTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row, idx) => (
+            {rows.map((row) => (
               <TableRow key={row.seafood.id}>
                 <TableCell className="px-4 py-3">
                   <div className="font-medium text-foreground">
@@ -205,9 +185,6 @@ export function EditablePriceTable({
                   <div className="ml-auto w-48">
                     <CurrencyInput
                       key={`${selectedDate}|${row.key}`}
-                      ref={(el) => {
-                        desktopInputRefs.current[idx] = el
-                      }}
                       id={`general-price-${row.seafood.id}`}
                       aria-label={`Giá hôm nay ${row.seafood.name}`}
                       unit="thousand"
@@ -223,7 +200,6 @@ export function EditablePriceTable({
                       onBlur={(e) =>
                         onBlurEmpty(row.key, e.currentTarget.value)
                       }
-                      onKeyDown={(e) => handleKeyDown(desktopInputRefs, idx, e)}
                     />
                     {row.isInvalid ? (
                       <p
@@ -271,7 +247,7 @@ export function EditablePriceTable({
       </div>
 
       <div className="space-y-3 md:hidden">
-        {rows.map((row, idx) => (
+        {rows.map((row) => (
           <div
             key={row.seafood.id}
             className="space-y-3 rounded-xl border border-border bg-card p-4"
@@ -311,9 +287,6 @@ export function EditablePriceTable({
               </Label>
               <CurrencyInput
                 key={`mobile|${selectedDate}|${row.key}`}
-                ref={(el) => {
-                  mobileInputRefs.current[idx] = el
-                }}
                 id={`mobile-general-price-${row.seafood.id}`}
                 unit="thousand"
                 value={row.inputValue}
@@ -322,7 +295,6 @@ export function EditablePriceTable({
                 onInput={(e) => onRawInput(row.key, e.currentTarget.value)}
                 onChange={(vnd) => onPriceChange(row.key, row.savedPrice, vnd)}
                 onBlur={(e) => onBlurEmpty(row.key, e.currentTarget.value)}
-                onKeyDown={(e) => handleKeyDown(mobileInputRefs, idx, e)}
               />
               {row.isInvalid ? (
                 <p className="text-xs text-destructive" role="alert">

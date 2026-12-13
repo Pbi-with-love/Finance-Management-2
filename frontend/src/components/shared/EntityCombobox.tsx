@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { focusNextField } from '@/lib/entryNav'
 
 export interface ComboboxOption {
   id: string
@@ -65,6 +66,8 @@ export function EntityCombobox({
 }: EntityComboboxProps) {
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const advanceOnCloseRef = React.useRef(false)
 
   const selectedItem = React.useMemo(
     () => items.find((item) => item.id === value) ?? null,
@@ -83,6 +86,9 @@ export function EntityCombobox({
   }, [items, includeInactive, query])
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      advanceOnCloseRef.current = false
+    }
     setOpen(nextOpen)
     if (!nextOpen) {
       setQuery('')
@@ -93,13 +99,31 @@ export function EntityCombobox({
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           id={id}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           aria-invalid={invalid || undefined}
+          data-empty={!selectedItem ? '' : undefined}
           disabled={disabled}
+          onKeyDown={(e) => {
+            if (
+              !open &&
+              e.key.length === 1 &&
+              e.key !== ' ' &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey &&
+              !e.nativeEvent.isComposing &&
+              e.nativeEvent.keyCode !== 229
+            ) {
+              e.preventDefault()
+              setQuery(e.key)
+              setOpen(true)
+            }
+          }}
           className={cn(
             'w-full cursor-pointer justify-between bg-card font-normal',
             !selectedItem && 'text-muted-foreground',
@@ -116,6 +140,15 @@ export function EntityCombobox({
       <PopoverContent
         align="start"
         className="w-[var(--radix-popover-trigger-width)] min-w-[240px] p-0"
+        onCloseAutoFocus={(e) => {
+          if (advanceOnCloseRef.current) {
+            advanceOnCloseRef.current = false
+            e.preventDefault()
+            if (!triggerRef.current || !focusNextField(triggerRef.current)) {
+              triggerRef.current?.focus()
+            }
+          }
+        }}
       >
         <Command shouldFilter={false}>
           <CommandInput
@@ -133,7 +166,8 @@ export function EntityCombobox({
                   key={item.id}
                   value={item.id}
                   onSelect={() => {
-                    onChange(item.id === value ? null : item.id)
+                    onChange(item.id)
+                    advanceOnCloseRef.current = true
                     handleOpenChange(false)
                   }}
                   className="cursor-pointer"

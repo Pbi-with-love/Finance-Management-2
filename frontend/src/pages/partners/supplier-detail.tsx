@@ -33,6 +33,7 @@ import {
   allocationState,
   lineAmount,
 } from '@/lib/calc'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, formatQuantity, formatVnd, labels } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
 import type {
@@ -932,7 +933,12 @@ export default function SupplierDetailPage() {
               Cập nhật tên hiển thị của xưởng cung cấp.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleEditSubmit} className="space-y-4">
+          <form
+            onSubmit={handleEditSubmit}
+            data-entry-nav
+            onKeyDownCapture={(e) => onEntryKeyDown(e)}
+            className="space-y-4"
+          >
             <div className="space-y-2">
               <Label htmlFor="edit-supplier-name">Tên xưởng</Label>
               <Input

@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, labels } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
 import type { Seafood, SeafoodCategory } from '@/mock/types'
@@ -372,7 +373,12 @@ export default function SeafoodPage() {
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-md">
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            data-entry-nav
+            onKeyDownCapture={(e) => onEntryKeyDown(e)}
+            className="space-y-4"
+          >
             <DialogHeader>
               <DialogTitle>
                 {editing ? 'Sửa loại hải sản' : 'Thêm loại hải sản'}

@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/popover'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { focusNextField } from '@/lib/entryNav'
 
 export interface DatePickerProps {
   value: string | null
@@ -47,17 +48,30 @@ export function DatePicker({
   disabled = false,
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const advanceOnCloseRef = React.useRef(false)
   const selected = parseIsoDate(value)
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          advanceOnCloseRef.current = false
+        }
+        setOpen(nextOpen)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           id={id}
           type="button"
           variant="outline"
           disabled={disabled}
           aria-invalid={invalid || undefined}
+          data-entry-picker=""
+          data-empty={!value ? '' : undefined}
           className={cn(
             'w-full cursor-pointer justify-start bg-card text-left font-normal tabular-nums',
             !value && 'text-muted-foreground',
@@ -71,8 +85,21 @@ export function DatePicker({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
+      <PopoverContent
+        className="w-auto p-0"
+        align="start"
+        onCloseAutoFocus={(e) => {
+          if (advanceOnCloseRef.current) {
+            advanceOnCloseRef.current = false
+            e.preventDefault()
+            if (!triggerRef.current || !focusNextField(triggerRef.current)) {
+              triggerRef.current?.focus()
+            }
+          }
+        }}
+      >
         <Calendar
+          autoFocus
           mode="single"
           locale={vi}
           weekStartsOn={1}
@@ -81,6 +108,7 @@ export function DatePicker({
           onSelect={(day) => {
             if (day) {
               onChange(toIsoDate(day))
+              advanceOnCloseRef.current = true
               setOpen(false)
             }
           }}
