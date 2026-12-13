@@ -37,6 +37,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, formatQuantity, formatVnd } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useDemoState, useStore } from '@/mock/store'
@@ -728,7 +729,12 @@ export default function PartnersPage() {
                 : 'Nhập tên xưởng cung cấp để theo dõi giao dịch và đối soát cua chết.'}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleFormSubmit} className="space-y-4">
+          <form
+            onSubmit={handleFormSubmit}
+            data-entry-nav
+            onKeyDownCapture={(e) => onEntryKeyDown(e)}
+            className="space-y-4"
+          >
             <div className="space-y-2">
               <Label htmlFor="partner-name-input">{dialogFieldLabel}</Label>
               <Input

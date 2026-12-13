@@ -376,7 +376,7 @@ export function DynamicSaleItems({
         </Button>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <div className="w-full sm:w-52">
+          <div className="w-full sm:w-52" data-entry-skip>
             <SupplierCombobox
               value={bulkSupplierId}
               onChange={setBulkSupplierId}

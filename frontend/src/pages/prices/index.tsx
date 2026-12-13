@@ -18,6 +18,7 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import {
   addDays,
   formatDate,
@@ -450,7 +451,16 @@ export default function PricesPage() {
           description="Kích hoạt hoặc thêm hải sản để thiết lập bảng giá."
         />
       ) : (
-        <Tabs value={activeTab} onValueChange={requestTabChange}>
+        <Tabs
+          value={activeTab}
+          onValueChange={requestTabChange}
+          data-entry-nav
+          onKeyDownCapture={(e) =>
+            onEntryKeyDown(e, () => {
+              if (draftCount > 0 && !hasInvalid) setSaveConfirmOpen(true)
+            })
+          }
+        >
           <TabsList>
             <TabsTrigger value="general" className="cursor-pointer">
               Giá bán chung

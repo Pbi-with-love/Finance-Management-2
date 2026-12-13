@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -64,8 +64,6 @@ export function CustomerPriceTable({
   onRemoveSavedCustomerPrice,
 }: CustomerPriceTableProps) {
   const [deleteTarget, setDeleteTarget] = useState<Seafood | null>(null)
-  const desktopInputRefs = useRef<Array<HTMLInputElement | null>>([])
-  const mobileInputRefs = useRef<Array<HTMLInputElement | null>>([])
 
   const selectedCustomer = useMemo(
     () => customers.find((c) => c.id === customerId) ?? null,
@@ -156,23 +154,6 @@ export function CustomerPriceTable({
     selectedDate,
   ])
 
-  const handleKeyDown = (
-    refs: React.MutableRefObject<Array<HTMLInputElement | null>>,
-    index: number,
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      const next = refs.current[index + 1]
-      if (next) {
-        next.focus()
-        next.select()
-      } else {
-        e.currentTarget.blur()
-      }
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-border bg-card p-4">
@@ -216,7 +197,7 @@ export function CustomerPriceTable({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((row, idx) => (
+                {rows.map((row) => (
                   <TableRow key={row.seafood.id}>
                     <TableCell className="px-4 py-3">
                       <div className="font-medium text-foreground">
@@ -241,9 +222,6 @@ export function CustomerPriceTable({
                       <div className="ml-auto w-48">
                         <CurrencyInput
                           key={`${selectedDate}|${row.key}`}
-                          ref={(el) => {
-                            desktopInputRefs.current[idx] = el
-                          }}
                           id={`customer-price-${row.seafood.id}`}
                           aria-label={`Giá riêng ${row.seafood.name}`}
                           unit="thousand"
@@ -258,9 +236,6 @@ export function CustomerPriceTable({
                           }
                           onBlur={(e) =>
                             onBlurEmpty(row.key, e.currentTarget.value)
-                          }
-                          onKeyDown={(e) =>
-                            handleKeyDown(desktopInputRefs, idx, e)
                           }
                         />
                         {row.isInvalid ? (
@@ -340,7 +315,7 @@ export function CustomerPriceTable({
           </div>
 
           <div className="space-y-3 md:hidden">
-            {rows.map((row, idx) => (
+            {rows.map((row) => (
               <div
                 key={row.seafood.id}
                 className="space-y-3 rounded-xl border border-border bg-card p-4"
@@ -391,9 +366,6 @@ export function CustomerPriceTable({
                   </Label>
                   <CurrencyInput
                     key={`mobile|${selectedDate}|${row.key}`}
-                    ref={(el) => {
-                      mobileInputRefs.current[idx] = el
-                    }}
                     id={`mobile-customer-price-${row.seafood.id}`}
                     unit="thousand"
                     value={row.inputValue}
@@ -404,7 +376,6 @@ export function CustomerPriceTable({
                       onPriceChange(row.key, row.savedPrice, vnd)
                     }
                     onBlur={(e) => onBlurEmpty(row.key, e.currentTarget.value)}
-                    onKeyDown={(e) => handleKeyDown(mobileInputRefs, idx, e)}
                   />
                   {row.isInvalid ? (
                     <p className="text-xs text-destructive" role="alert">

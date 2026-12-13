@@ -19,6 +19,7 @@ import {
   todayBusinessDate,
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { onEntryKeyDown } from '@/lib/entryNav'
 import { useStore, type SaleInput } from '@/mock/store'
 import { DynamicSaleItems, type SaleDraftItem } from './DynamicSaleItems'
 import { saleTotals, validateSale } from './saleLogic'
@@ -137,6 +138,18 @@ export function SaleForm({
     Record<string, string>
   >({})
   const rawPriceTextsRef = React.useRef<Record<string, string>>({})
+  const pendingFocusItemKeyRef = React.useRef<string | null>(null)
+
+  React.useEffect(() => {
+    document.getElementById('sale-customer')?.focus()
+  }, [])
+
+  React.useEffect(() => {
+    const key = pendingFocusItemKeyRef.current
+    if (!key) return
+    pendingFocusItemKeyRef.current = null
+    document.getElementById(`sale-item-${key}-seafood`)?.focus()
+  }, [items])
 
   const currentSnapshot = React.useMemo(
     () => serializeSnapshot({ customerId, saleDate, note, items }),
@@ -330,7 +343,9 @@ export function SaleForm({
 
   const handleAddItem = () => {
     setStoreError(null)
-    setItems((prev) => [...prev, createEmptySaleDraftItem()])
+    const nextItem = createEmptySaleDraftItem()
+    pendingFocusItemKeyRef.current = nextItem.key
+    setItems((prev) => [...prev, nextItem])
   }
 
   const handleDuplicateItem = (index: number) => {
@@ -456,6 +471,8 @@ export function SaleForm({
 
   return (
     <form
+      data-entry-nav
+      onKeyDownCapture={(e) => onEntryKeyDown(e)}
       onSubmit={(e) => {
         e.preventDefault()
         submitForm('save')
@@ -479,12 +496,17 @@ export function SaleForm({
             aria-labelledby="sale-header-heading"
             className="space-y-4 rounded-xl border border-border bg-card p-4 md:p-5"
           >
-            <h2
-              id="sale-header-heading"
-              className="text-section-title text-foreground"
-            >
-              Thông tin phiếu
-            </h2>
+            <div className="space-y-1">
+              <h2
+                id="sale-header-heading"
+                className="text-section-title text-foreground"
+              >
+                Thông tin phiếu
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Enter: ô kế tiếp · ↑/↓: lên/xuống ô · Ctrl+Enter: lưu phiếu
+              </p>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="min-w-0 space-y-1.5">

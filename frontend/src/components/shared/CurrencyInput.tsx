@@ -81,6 +81,7 @@ export const CurrencyInput = React.forwardRef<
         aria-invalid={invalid || rest['aria-invalid'] || undefined}
         value={text}
         onFocus={(e) => {
+          e.currentTarget.select()
           onFocus?.(e)
         }}
         onBlur={(e) => {
