@@ -342,7 +342,9 @@ export function createSeedDb(today: string): Db {
   for (const supId of ['XU002', 'XU003']) {
     const cand = itemsWithDead.find(
       (it) =>
-        it.supplierId === supId && (remainingGrams.get(it.id) ?? 0) > 0,
+        it.supplierId === supId &&
+        (remainingGrams.get(it.id) ?? 0) > 0 &&
+        it !== partialCandidate,
     )
     if (cand) {
       const d = saleDateById.get(cand.saleId) ?? addDays(today, -8)
@@ -374,7 +376,8 @@ export function createSeedDb(today: string): Db {
     (it) =>
       it.supplierId === 'XU001' &&
       (remainingGrams.get(it.id) ?? 0) > 0 &&
-      (saleDateById.get(it.saleId) ?? '') >= addDays(today, -12),
+      (saleDateById.get(it.saleId) ?? '') >= addDays(today, -12) &&
+      it !== partialCandidate,
   )
   if (recentCandidate) {
     const d = saleDateById.get(recentCandidate.saleId) ?? addDays(today, -3)
