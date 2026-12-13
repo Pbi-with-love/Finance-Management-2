@@ -67,6 +67,7 @@ export function EntityCombobox({
   const [open, setOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const searchInputRef = React.useRef<HTMLInputElement>(null)
   const advanceOnCloseRef = React.useRef(false)
 
   const selectedItem = React.useMemo(
@@ -140,6 +141,15 @@ export function EntityCombobox({
       <PopoverContent
         align="start"
         className="w-[var(--radix-popover-trigger-width)] min-w-[240px] p-0"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          const input = searchInputRef.current
+          if (input) {
+            input.focus()
+            const len = input.value.length
+            input.setSelectionRange(len, len)
+          }
+        }}
         onCloseAutoFocus={(e) => {
           if (advanceOnCloseRef.current) {
             advanceOnCloseRef.current = false
@@ -152,6 +162,7 @@ export function EntityCombobox({
       >
         <Command shouldFilter={false}>
           <CommandInput
+            ref={searchInputRef}
             value={query}
             onValueChange={setQuery}
             placeholder={searchPlaceholder}
