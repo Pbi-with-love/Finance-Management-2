@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.neon/
+*.log
+.DS_Store
+artifacts/
+.claude/settings.local.json
+.superpowers/
