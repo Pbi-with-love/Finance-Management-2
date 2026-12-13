@@ -34,9 +34,16 @@ import { priceKey } from './priceUtils'
 
 type PriceTab = 'general' | 'customer'
 
+type CopyApplyParams = {
+  destDate: string
+  overwrite: boolean
+  copiedRows: Omit<DailyPrice, 'updatedAt'>[]
+}
+
 type PendingGuardAction =
   | { type: 'date'; date: string }
   | { type: 'tab'; tab: PriceTab }
+  | { type: 'copy'; params: CopyApplyParams }
 
 export default function PricesPage() {
   const demoState = useDemoState()
@@ -188,11 +195,15 @@ export default function PricesPage() {
 
   const handleConfirmPending = () => {
     if (!pendingAction) return
-    clearDraftState()
-    if (pendingAction.type === 'date') {
-      setSelectedDate(pendingAction.date)
+    if (pendingAction.type === 'copy') {
+      applyCopy(pendingAction.params)
     } else {
-      setActiveTab(pendingAction.tab)
+      clearDraftState()
+      if (pendingAction.type === 'date') {
+        setSelectedDate(pendingAction.date)
+      } else {
+        setActiveTab(pendingAction.tab)
+      }
     }
     setPendingAction(null)
   }
@@ -224,15 +235,7 @@ export default function PricesPage() {
     }
   }
 
-  const handleApplyCopy = ({
-    destDate,
-    overwrite,
-    copiedRows,
-  }: {
-    destDate: string
-    overwrite: boolean
-    copiedRows: Omit<DailyPrice, 'updatedAt'>[]
-  }) => {
+  const applyCopy = ({ destDate, overwrite, copiedRows }: CopyApplyParams) => {
     const activeSeafoodIds = new Set(activeSeafood.map((s) => s.id))
     const activeCustomerIds = new Set(
       customers.filter((c) => c.isActive).map((c) => c.id),
@@ -249,7 +252,7 @@ export default function PricesPage() {
     }
 
     const nextDrafts: Record<string, number> =
-      destDate === selectedDate && !overwrite ? { ...drafts } : {}
+      destDate === selectedDate ? { ...drafts } : {}
 
     for (const row of copiedRows) {
       if (!activeSeafoodIds.has(row.seafoodId)) continue
@@ -286,6 +289,14 @@ export default function PricesPage() {
         `Bảng giá ngày ${formatDate(destDate)} đã giữ nguyên các giá hiện có`,
       )
     }
+  }
+
+  const handleApplyCopy = (params: CopyApplyParams) => {
+    if (params.destDate !== selectedDate && hasDirtyState) {
+      setPendingAction({ type: 'copy', params })
+      return
+    }
+    applyCopy(params)
   }
 
   const handleRemoveSavedCustomerPrice = (
