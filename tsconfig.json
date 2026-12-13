@@ -1,15 +1,19 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "NodeNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
-    "rootDir": ".",
-    "outDir": "dist",
-    "types": ["node", "vite/client"],
-    "rewriteRelativeImportExtensions": true,
-    "noEmitOnError": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@/*": ["./frontend/src/*"]
+    }
   },
-  "include": ["frontend", "backend", "vite.config.ts", "neon.ts"]
+  "include": ["frontend"]
 }
