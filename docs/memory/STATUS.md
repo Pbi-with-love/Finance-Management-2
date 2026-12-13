@@ -3,7 +3,7 @@
 Topic: TBD
 
 ## Done
--
+- 001 fe-foundation (FE only, mock data): app shell, routes, shared components, mock store, calc/format libs. Merged 910decd; e2e verification not run yet.
 
 ## In progress
 -
