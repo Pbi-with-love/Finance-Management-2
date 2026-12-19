@@ -8,6 +8,7 @@ Topic: TBD
 - 003 fe-deadfood-statements (FE only, mock data): /dead-seafood and /statements. Merged 18095ae; e2e verification not run yet. Follow-up: late items widen the statement period (needs a closeStatement option).
 - 004 fe-overview-catalog (FE only, mock data): /dashboard, /partners with both detail views, /seafood, /backup (import/export/restore visual only). Merged bcbb130; e2e verification not run yet.
 - 005 fe-keyboard-entry (FE only): keyboard-first data entry (`lib/entryNav.ts`) across forms and price tables. Merged ab398d7; e2e verification not run yet.
+- 006 fe-dead-seafood-tree (FE only): /dead-seafood reworked as a tree view (`DeadTree.tsx`, `deadTree.ts`). Merged 5018e75; e2e verification not run yet.
 
 ## In progress
 -
