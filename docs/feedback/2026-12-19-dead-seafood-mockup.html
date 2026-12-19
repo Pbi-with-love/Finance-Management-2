@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Phiếu cua chết của xưởng (dạng cây)</title>
+<style>
+  :root { --bg:#F8FAFC; --fg:#0F172A; --muted:#64748B; --border:#E2E8F0; --primary:#0F766E; --primary-soft:#F0FDFA; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Be Vietnam Pro", system-ui, sans-serif; background:var(--bg); color:var(--fg); font-size:14px; }
+  main { max-width:960px; margin:0 auto; padding:24px 16px 64px; }
+  .crumb { color:var(--muted); font-size:13px; }
+  h1 { font-size:22px; margin:4px 0 2px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .tabs { display:inline-flex; background:#EEF2F6; border-radius:8px; padding:3px; margin-bottom:16px; }
+  .tabs span { padding:6px 12px; border-radius:6px; color:var(--muted); }
+  .tabs .on { background:#fff; color:var(--fg); font-weight:600; box-shadow:0 1px 2px #0001; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:16px; }
+  .filters label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  .filters select, .filters input { font:inherit; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 8px; background:#fff; min-width:150px; }
+  .grand { display:flex; justify-content:space-between; align-items:baseline; background:var(--primary); color:#fff; border-radius:8px; padding:12px 16px; margin-bottom:12px; }
+  .grand b { font-size:20px; font-variant-numeric:tabular-nums; }
+  details { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:10px; }
+  summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; }
+  summary::-webkit-details-marker { display:none; }
+  summary .name::before { content:"▸"; display:inline-block; width:16px; color:var(--muted); transition:transform .15s; }
+  details[open] > summary .name::before { transform:rotate(90deg); }
+  .sup > summary { font-weight:600; font-size:15px; }
+  .sup > summary .amt { color:var(--primary); }
+  .amt { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .day { border:none; border-top:1px solid var(--border); border-radius:0; margin:0; }
+  .day > summary { padding:10px 16px 10px 32px; font-weight:600; }
+  .day > summary .amt { color:var(--muted); font-weight:500; }
+  .rows { padding:0 16px 10px 56px; }
+  .cust { display:grid; grid-template-columns:150px 1fr; gap:4px 12px; padding:6px 0; border-top:1px dashed var(--border); }
+  .cust:first-child { border-top:none; }
+  .cname { font-weight:500; }
+  .manual { color:var(--muted); font-style:italic; }
+  .line { display:flex; justify-content:space-between; gap:12px; font-variant-numeric:tabular-nums; }
+  .calc { color:var(--muted); }
+  .calc em { color:var(--fg); font-style:normal; }
+  .code { font-size:11px; color:var(--muted); border:1px solid var(--border); border-radius:4px; padding:0 4px; margin-left:6px; }
+  .note { margin-top:24px; padding:12px 16px; border-left:3px solid var(--primary); background:var(--primary-soft); color:#134E4A; font-size:13px; }
+  @media (max-width:600px) {
+    .rows { padding-left:32px; }
+    .cust { grid-template-columns:1fr; }
+    .day > summary { padding-left:20px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="crumb">Hàng chết</div>
+  <h1>Quản lý hàng chết</h1>
+  <p class="sub">Theo dõi cua chết và đối soát với xưởng.</p>
+
+  <div class="tabs"><span>Hàng chết từ khách</span><span class="on">Phiếu cua chết của xưởng</span></div>
+
+  <div class="filters">
+    <label>Xưởng<select id="f-sup"><option value="">Tất cả xưởng</option></select></label>
+    <label>Từ ngày<input type="date" value="2026-08-18"></label>
+    <label>Đến ngày<input type="date" value="2026-08-31"></label>
+  </div>
+
+  <div class="grand"><span>Tổng tiền cua chết</span><b id="grand"></b></div>
+  <div id="tree"></div>
+
+  <div class="note">Mockup tĩnh, dữ liệu lấy theo tờ "A Cốt Cua Chết" trang 1 (tổng 2.448.000 ₫), loại cua đổi sang tên trong app ("tố" tạm thay bằng Cua thịt). Đơn giá là giá đối soát với xưởng. Bấm vào xưởng/ngày để thu gọn.</div>
+</main>
+
+<script>
+// Each entry = one allocation line of a phiếu: [supplier, date, customer|null(manual), grade, kg, price(nghìn/kg), code]
+const LINES = [
+  ['Xưởng A Cốt','2026-08-18','Thu','Cua đơn',0.8,120,'CC0001'],
+  ['Xưởng A Cốt','2026-08-19','Hoa','Cua đơn',1.1,120,'CC0002'],
+  ['Xưởng A Cốt','2026-08-19','Hoa','Cua thịt',1.3,150,'CC0003'],
+  ['Xưởng A Cốt','2026-08-20','Khuyên','Cua gạch',0.6,400,'CC0004'],
+  ['Xưởng A Cốt','2026-08-20','Ly','Cua đơn',1,120,'CC0005'],
+  ['Xưởng A Cốt','2026-08-21','Cường','Cua y',1.5,210,'CC0006'],
+  ['Xưởng A Cốt','2026-08-22','Thơ','Cua thịt',2.2,150,'CC0007'],
+  ['Xưởng A Cốt','2026-08-22','Thu','Cua đơn',1.4,120,'CC0008'],
+  ['Xưởng A Cốt','2026-08-25','Ly','Cua đơn',2.1,120,'CC0009'],
+  ['Xưởng A Cốt','2026-08-27','Thu','Cua đơn',1.5,120,'CC0010'],
+  ['Xưởng A Cốt','2026-08-28','Chị Tuyết','Cua y',2,210,'CC0011'],
+  ['Xưởng Năm Căn','2026-08-19','Hoa','Cua gạch',0.5,400,'CC0012'],
+  ['Xưởng Năm Căn','2026-08-24',null,'Cua đơn',0.7,120,'CC0013'],
+]
+
+const vnd = (n) => Math.round(n).toLocaleString('vi-VN') + ' ₫'
+const kg = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })
+const ddmm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7)
+const amount = (l) => Math.round(l[4] * l[5] * 1000)
+const sum = (ls) => ls.reduce((s, l) => s + amount(l), 0)
+const groupBy = (ls, i) => ls.reduce((m, l) => m.set(l[i], [...(m.get(l[i]) || []), l]), new Map())
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]))
+
+function render(sup) {
+  const ls = LINES.filter((l) => !sup || l[0] === sup)
+  document.getElementById('grand').textContent = vnd(sum(ls))
+  let html = ''
+  for (const [s, sLines] of groupBy(ls, 0)) {
+    html += `<details class="sup" open><summary><span class="name">${esc(s)}</span><span class="amt">Tổng: ${vnd(sum(sLines))}</span></summary>`
+    for (const [d, dLines] of [...groupBy(sLines, 1)].sort()) {
+      html += `<details class="day" open><summary><span class="name">${ddmm(d)}</span><span class="amt">Cộng: ${vnd(sum(dLines))}</span></summary><div class="rows">`
+      for (const [c, cLines] of groupBy(dLines, 2)) {
+        html += `<div class="cust"><div class="cname ${c ? '' : 'manual'}">${c ? esc(c) : '(Ghi tay)'}</div><div>`
+        for (const l of cLines) {
+          html += `<div class="line"><span class="calc"><em>${kg(l[4])} kg ${esc(l[3])}</em> × ${l[5]} nghìn/kg</span><span class="amt">= ${vnd(amount(l))}<span class="code">${l[6]}</span></span></div>`
+        }
+        html += `</div></div>`
+      }
+      html += `</div></details>`
+    }
+    html += `</details>`
+  }
+  document.getElementById('tree').innerHTML = html
+}
+
+const sel = document.getElementById('f-sup')
+for (const s of new Set(LINES.map((l) => l[0]))) sel.add(new Option(s, s))
+sel.value = 'Xưởng A Cốt'
+sel.onchange = () => render(sel.value)
+render(sel.value)
+
+// self-check: sheet page 1 totals 2448 (nghìn)
+console.assert(sum(LINES.filter((l) => l[0] === 'Xưởng A Cốt')) === 2448000, 'A Cốt total should be 2.448.000')
+</script>
+</body>
+</html>
