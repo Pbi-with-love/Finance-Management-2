@@ -3,14 +3,9 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock,
-  FileEdit,
   Layers,
-  Lock,
   Plus,
-  Trash2,
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -22,7 +17,6 @@ import {
   DateRangePicker,
   type DateRangeValue,
 } from '@/components/shared/DateRangePicker'
-import { DeleteDialog } from '@/components/shared/DeleteDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { FilterBar } from '@/components/shared/FilterBar'
@@ -68,34 +62,26 @@ import {
 } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  activeStatementFor,
-  deadSettlementState,
-  lineAmount,
-} from '@/lib/calc'
+import { lineAmount } from '@/lib/calc'
 import { onEntryKeyDown } from '@/lib/entryNav'
 import {
   formatDate,
-  formatPriceThousands,
   formatQuantity,
   formatVnd,
   labels,
   todayBusinessDate,
 } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
-import type {
-  AllocationState,
-  SeafoodDead,
-  SeafoodDeadItem,
-  SettlementState,
-} from '@/mock/types'
+import type { AllocationState } from '@/mock/types'
 import { AllocationTable } from './AllocationTable'
+import { DeadTree } from './DeadTree.tsx'
 import {
   deadRows,
   findDuplicateManual,
   validateAllocation,
   type DeadRow,
 } from './allocation'
+import { buildDeadTree } from './deadTree.ts'
 
 type GroupByOption = 'none' | 'supplier' | 'customer' | 'seafood'
 type AllocationFilter = 'ALL' | Exclude<AllocationState, 'NONE'>
@@ -137,30 +123,12 @@ const ALLOCATION_BADGE: Record<
   FULL: { tone: 'success', icon: CheckCircle2 },
 }
 
-const SETTLEMENT_BADGE: Record<
-  SettlementState,
-  { tone: StatusBadgeTone; icon: typeof Clock }
-> = {
-  OPEN: { tone: 'neutral', icon: Clock },
-  CLOSED: { tone: 'info', icon: Lock },
-  SETTLED: { tone: 'success', icon: CheckCircle2 },
-}
-
 function AllocationStatusBadge({ state }: { state: AllocationState }) {
   if (state === 'NONE') return null
   const cfg = ALLOCATION_BADGE[state]
   return (
     <StatusBadge tone={cfg.tone} icon={cfg.icon}>
       {labels.allocation[state]}
-    </StatusBadge>
-  )
-}
-
-function SettlementStatusBadge({ state }: { state: SettlementState }) {
-  const cfg = SETTLEMENT_BADGE[state]
-  return (
-    <StatusBadge tone={cfg.tone} icon={cfg.icon}>
-      {labels.settlement[state]}
     </StatusBadge>
   )
 }
@@ -227,10 +195,7 @@ export default function DeadSeafoodPage() {
     saleItems,
     seafoodDead,
     seafoodDeadItems,
-    statements,
-    statementItems,
     createSeafoodDead,
-    deleteSeafoodDead,
   } = store
 
   const [activeTab, setActiveTab] = React.useState<DeadSeafoodTab>('from-sales')
@@ -279,13 +244,12 @@ export default function DeadSeafoodPage() {
   )
   const [manualNote, setManualNote] = React.useState('')
 
-  // Tab 2 delete & mobile expand state
-  const [deleteTarget, setDeleteTarget] = React.useState<SeafoodDead | null>(
-    null,
-  )
-  const [mobileExpandedIds, setMobileExpandedIds] = React.useState<Set<string>>(
-    () => new Set(),
-  )
+  // Tab 2 filters
+  const [tab2SupplierFilter, setTab2SupplierFilter] = React.useState<
+    string | null
+  >(null)
+  const [tab2DateRangeFilter, setTab2DateRangeFilter] =
+    React.useState<DateRangeValue | null>(null)
 
   const customerNames = React.useMemo(
     () => new Map(customers.map((c) => [c.id, c.name])),
@@ -298,14 +262,6 @@ export default function DeadSeafoodPage() {
   const seafoodNames = React.useMemo(
     () => new Map(seafood.map((s) => [s.id, s.name])),
     [seafood],
-  )
-  const saleMap = React.useMemo(
-    () => new Map(sales.map((s) => [s.id, s])),
-    [sales],
-  )
-  const saleItemMap = React.useMemo(
-    () => new Map(saleItems.map((i) => [i.id, i])),
-    [saleItems],
   )
 
   const allDeadRows = React.useMemo(
@@ -471,29 +427,36 @@ export default function DeadSeafoodPage() {
     totalAllocatedKg > 0
 
   // Tab 2 data
-  const sortedDeadRecords = React.useMemo(
+  const deadTree = React.useMemo(
     () =>
-      [...seafoodDead].sort((a, b) => {
-        if (a.recordDate !== b.recordDate) {
-          return b.recordDate.localeCompare(a.recordDate)
-        }
-        return b.id.localeCompare(a.id)
-      }),
-    [seafoodDead],
+      buildDeadTree(
+        {
+          seafoodDead,
+          seafoodDeadItems,
+          saleItems,
+          sales,
+          customers,
+          suppliers,
+          seafood,
+        },
+        {
+          supplierId: tab2SupplierFilter,
+          from: tab2DateRangeFilter?.from ?? null,
+          to: tab2DateRangeFilter?.to ?? null,
+        },
+      ),
+    [
+      seafoodDead,
+      seafoodDeadItems,
+      saleItems,
+      sales,
+      customers,
+      suppliers,
+      seafood,
+      tab2SupplierFilter,
+      tab2DateRangeFilter,
+    ],
   )
-
-  const deadItemsByDeadId = React.useMemo(() => {
-    const map = new Map<string, SeafoodDeadItem[]>()
-    for (const item of seafoodDeadItems) {
-      const list = map.get(item.seafoodDeadId)
-      if (list) {
-        list.push(item)
-      } else {
-        map.set(item.seafoodDeadId, [item])
-      }
-    }
-    return map
-  }, [seafoodDeadItems])
 
   // Manual creation checks
   const manualDuplicates = React.useMemo(() => {
@@ -606,19 +569,6 @@ export default function DeadSeafoodPage() {
     }
   }
 
-  const handleDeleteConfirm = () => {
-    if (!deleteTarget) return
-    try {
-      deleteSeafoodDead(deleteTarget.id)
-      toast.success(`Đã xóa phiếu ${deleteTarget.id}`)
-      setDeleteTarget(null)
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'Không thể xóa phiếu cua chết',
-      )
-    }
-  }
-
   const resetFilters = () => {
     setSupplierFilter(null)
     setSeafoodFilter(null)
@@ -628,22 +578,15 @@ export default function DeadSeafoodPage() {
     setGroupBy('none')
   }
 
+  const resetTab2Filters = () => {
+    setTab2SupplierFilter(null)
+    setTab2DateRangeFilter(null)
+  }
+
   const toggleRowSelection = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     )
-  }
-
-  const toggleMobileExpand = (id: string) => {
-    setMobileExpandedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
   }
 
   const tab1Columns: DataTableColumn<DeadRow>[] = [
@@ -795,267 +738,6 @@ export default function DeadSeafoodPage() {
     )
   }
 
-  const renderDeadRecordExpanded = (record: SeafoodDead) => {
-    const linkedItems = deadItemsByDeadId.get(record.id) ?? []
-    if (linkedItems.length === 0) {
-      return (
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <p>Phiếu nhập thủ công (không liên kết phiếu khách).</p>
-          {record.note ? (
-            <p className="text-xs">Ghi chú: {record.note}</p>
-          ) : null}
-        </div>
-      )
-    }
-
-    return (
-      <div className="space-y-2">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          Chi tiết phiếu khách liên kết ({linkedItems.length})
-        </p>
-        <div className="divide-y divide-border rounded-lg border border-border bg-card">
-          {linkedItems.map((item) => {
-            const saleItem = saleItemMap.get(item.saleItemId)
-            const sale = saleItem ? saleMap.get(saleItem.saleId) : undefined
-            const customerName = sale
-              ? (customerNames.get(sale.customerId) ?? sale.customerId)
-              : 'Không xác định'
-
-            return (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-              >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-medium text-foreground">
-                    {customerName}
-                  </span>
-                  {sale ? (
-                    <>
-                      <Link
-                        to={`/sales/${sale.id}`}
-                        className="rounded-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                      >
-                        {sale.id}
-                      </Link>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatDate(sale.saleDate)}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      {item.saleItemId}
-                    </span>
-                  )}
-                </div>
-                <span className="font-semibold tabular-nums">
-                  {formatQuantity(item.allocatedQuantity)}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-        {record.note ? (
-          <p className="text-xs text-muted-foreground">
-            Ghi chú: {record.note}
-          </p>
-        ) : null}
-      </div>
-    )
-  }
-
-  const tab2Columns: DataTableColumn<SeafoodDead>[] = [
-    {
-      key: 'id',
-      header: 'Mã phiếu',
-      cell: (r) => <span className="font-medium">{r.id}</span>,
-    },
-    {
-      key: 'recordDate',
-      header: 'Ngày ghi nhận',
-      cell: (r) => (
-        <span className="tabular-nums">{formatDate(r.recordDate)}</span>
-      ),
-    },
-    {
-      key: 'supplier',
-      header: 'Xưởng',
-      cell: (r) => supplierNames.get(r.supplierId) ?? r.supplierId,
-    },
-    {
-      key: 'seafood',
-      header: 'Hải sản',
-      cell: (r) => seafoodNames.get(r.seafoodId) ?? r.seafoodId,
-    },
-    {
-      key: 'deadQuantity',
-      header: 'SL chết',
-      align: 'right',
-      cell: (r) => formatQuantity(r.deadQuantity),
-    },
-    {
-      key: 'unitPrice',
-      header: 'Đơn giá đối soát',
-      align: 'right',
-      cell: (r) => `${formatPriceThousands(r.unitPrice)} nghìn/kg`,
-    },
-    {
-      key: 'amount',
-      header: 'Thành tiền',
-      align: 'right',
-      cell: (r) => (
-        <span className="font-medium">
-          {formatVnd(lineAmount(r.deadQuantity, r.unitPrice))}
-        </span>
-      ),
-    },
-    {
-      key: 'linkedOrders',
-      header: 'Đơn liên kết',
-      cell: (r) => {
-        const linked = deadItemsByDeadId.get(r.id) ?? []
-        if (linked.length === 0) {
-          return (
-            <StatusBadge tone="neutral" icon={FileEdit}>
-              {labels.manualDeadRecord}
-            </StatusBadge>
-          )
-        }
-        return <span className="tabular-nums">{linked.length} đơn</span>
-      },
-    },
-    {
-      key: 'settlement',
-      header: 'Trạng thái đối soát',
-      cell: (r) => (
-        <SettlementStatusBadge
-          state={deadSettlementState({ statements, statementItems }, r.id)}
-        />
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Thao tác',
-      align: 'right',
-      cell: (r) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Xóa phiếu ${r.id}`}
-          onClick={() => setDeleteTarget(r)}
-          className="cursor-pointer text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 className="size-4" />
-        </Button>
-      ),
-    },
-  ]
-
-  const renderTab2MobileCard = (record: SeafoodDead) => {
-    const linked = deadItemsByDeadId.get(record.id) ?? []
-    const settlement = deadSettlementState(
-      { statements, statementItems },
-      record.id,
-    )
-    const isExpanded = mobileExpandedIds.has(record.id)
-    const supplierName =
-      supplierNames.get(record.supplierId) ?? record.supplierId
-    const seafoodName = seafoodNames.get(record.seafoodId) ?? record.seafoodId
-
-    return (
-      <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">
-                {record.id}
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {formatDate(record.recordDate)}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {supplierName} · {seafoodName}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <SettlementStatusBadge state={settlement} />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Xóa phiếu ${record.id}`}
-              onClick={() => setDeleteTarget(record)}
-              className="cursor-pointer text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
-          <div>
-            <p className="text-muted-foreground">SL chết</p>
-            <p className="mt-0.5 font-semibold tabular-nums">
-              {formatQuantity(record.deadQuantity)}
-            </p>
-          </div>
-          <div>
-            <p className="text-muted-foreground">Đơn giá</p>
-            <p className="mt-0.5 font-semibold tabular-nums">
-              {formatPriceThousands(record.unitPrice)}k
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-muted-foreground">Thành tiền</p>
-            <p className="mt-0.5 font-semibold tabular-nums">
-              {formatVnd(lineAmount(record.deadQuantity, record.unitPrice))}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          {linked.length === 0 ? (
-            <StatusBadge tone="neutral" icon={FileEdit}>
-              {labels.manualDeadRecord}
-            </StatusBadge>
-          ) : (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {linked.length} đơn liên kết
-            </span>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-expanded={isExpanded}
-            onClick={() => toggleMobileExpand(record.id)}
-            className="h-7 cursor-pointer px-2 text-xs text-muted-foreground"
-          >
-            {isExpanded ? (
-              <>
-                <ChevronDown className="size-3.5" />
-                <span>Thu gọn</span>
-              </>
-            ) : (
-              <>
-                <ChevronRight className="size-3.5" />
-                <span>Chi tiết</span>
-              </>
-            )}
-          </Button>
-        </div>
-
-        {isExpanded ? (
-          <div className="border-t border-border pt-2.5">
-            {renderDeadRecordExpanded(record)}
-          </div>
-        ) : null}
-      </div>
-    )
-  }
-
   if (demoState === 'loading') {
     return (
       <div className="space-y-6">
@@ -1091,13 +773,6 @@ export default function DeadSeafoodPage() {
       </div>
     )
   }
-
-  const deleteBlockedStmt = deleteTarget
-    ? activeStatementFor(
-        { statements, statementItems },
-        { seafoodDeadId: deleteTarget.id },
-      )
-    : null
 
   return (
     <div className="space-y-6 pb-20 lg:pb-0">
@@ -1303,36 +978,46 @@ export default function DeadSeafoodPage() {
         </TabsContent>
 
         <TabsContent value="records" className="space-y-5">
-          <div className="flex items-center justify-between gap-2 lg:hidden">
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {sortedDeadRecords.length} phiếu cua chết
-            </p>
-          </div>
-
-          <DataTable
-            columns={tab2Columns}
-            rows={sortedDeadRecords}
-            getRowId={(r) => r.id}
-            renderExpanded={renderDeadRecordExpanded}
-            mobileCard={renderTab2MobileCard}
-            empty={
-              <EmptyState
-                title="Chưa có phiếu cua chết nào"
-                description="Chọn hàng chết từ khách để truy xuất hoặc tạo phiếu thủ công."
-                action={
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={openManualDialog}
-                    className="cursor-pointer"
-                  >
-                    <Plus className="size-4" />
-                    <span>Tạo phiếu thủ công</span>
-                  </Button>
-                }
+          <FilterBar onReset={resetTab2Filters}>
+            <div className="sm:w-52">
+              <SupplierCombobox
+                value={tab2SupplierFilter}
+                onChange={setTab2SupplierFilter}
+                includeInactive
+                placeholder="Tất cả xưởng"
               />
-            }
+            </div>
+            <DateRangePicker
+              value={tab2DateRangeFilter}
+              onChange={setTab2DateRangeFilter}
+              presets
+            />
+          </FilterBar>
+
+          <FinancialSummary
+            items={[{ label: 'Tổng', value: formatVnd(deadTree.total) }]}
+            className="sm:grid-cols-1 lg:grid-cols-1"
           />
+
+          {deadTree.suppliers.length === 0 ? (
+            <EmptyState
+              title="Chưa có phiếu cua chết nào"
+              description="Chọn hàng chết từ khách để truy xuất hoặc tạo phiếu thủ công."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={openManualDialog}
+                  className="cursor-pointer"
+                >
+                  <Plus className="size-4" />
+                  <span>Tạo phiếu thủ công</span>
+                </Button>
+              }
+            />
+          ) : (
+            <DeadTree tree={deadTree} />
+          )}
         </TabsContent>
       </Tabs>
 
@@ -1681,21 +1366,6 @@ export default function DeadSeafoodPage() {
           )}
         </form>
       </ResponsiveModal>
-
-      {/* Delete confirmation */}
-      <DeleteDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        itemName={deleteTarget ? `phiếu ${deleteTarget.id}` : ''}
-        blockedReason={
-          deleteBlockedStmt
-            ? `Phiếu đã thuộc bảng kê ${deleteBlockedStmt.id} và không thể xóa.`
-            : undefined
-        }
-        onConfirm={handleDeleteConfirm}
-      />
     </div>
   )
 }
