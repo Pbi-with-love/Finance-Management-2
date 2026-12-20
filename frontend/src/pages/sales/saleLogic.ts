@@ -1,6 +1,5 @@
 import {
   activeStatementFor,
-  allocatedQuantity,
   lineAmount,
   netQuantity,
 } from '../../lib/calc.ts'
@@ -110,7 +109,7 @@ export function validateSale(input: ValidateSaleInput): Record<string, string> {
 }
 
 export function saleLockReason(
-  db: Pick<Db, 'saleItems' | 'seafoodDeadItems' | 'statements' | 'statementItems'>,
+  db: Pick<Db, 'saleItems' | 'statements' | 'statementItems'>,
   saleId: string,
 ): string | null {
   const items = db.saleItems.filter((item) => item.saleId === saleId)
@@ -119,12 +118,6 @@ export function saleLockReason(
     items.some((item) => activeStatementFor(db, { saleItemId: item.id }) !== null)
   ) {
     return 'Phiếu đã chốt bảng kê'
-  }
-
-  if (
-    items.some((item) => allocatedQuantity(item.id, db.seafoodDeadItems) > 0)
-  ) {
-    return 'Phiếu đã có hàng chết được phân bổ'
   }
 
   return null

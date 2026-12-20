@@ -39,7 +39,6 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, formatQuantity, formatVnd } from '@/lib/format'
-import { cn } from '@/lib/utils'
 import { useDemoState, useStore } from '@/mock/store'
 import type { Customer, Supplier } from '@/mock/types'
 import {
@@ -370,26 +369,6 @@ export default function PartnersPage() {
       cell: (s) => formatQuantity(supplierStats(store, s.id).deadRecorded),
     },
     {
-      key: 'unallocated',
-      header: 'Cua chết chưa phân bổ',
-      align: 'right',
-      cell: (s) => {
-        const val = supplierStats(store, s.id).unallocated
-        return (
-          <span
-            className={cn(
-              'tabular-nums',
-              val > 0
-                ? 'font-semibold text-[var(--warning)]'
-                : 'text-muted-foreground',
-            )}
-          >
-            {formatQuantity(val)}
-          </span>
-        )
-      },
-    },
-    {
       key: 'status',
       header: 'Trạng thái',
       cell: (s) => <ActiveBadge isActive={s.isActive} />,
@@ -675,30 +654,17 @@ export default function PartnersPage() {
                     </div>
                     {renderSupplierMenu(s)}
                   </div>
-                  <div className="grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
+                  <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 text-xs">
                     <div className="min-w-0">
                       <p className="text-muted-foreground">Khách phục vụ</p>
                       <p className="font-medium text-foreground tabular-nums">
                         {stats.customersServed}
                       </p>
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 text-right">
                       <p className="text-muted-foreground">Chết ghi nhận</p>
                       <p className="font-medium text-foreground tabular-nums">
                         {formatQuantity(stats.deadRecorded)}
-                      </p>
-                    </div>
-                    <div className="min-w-0 text-right">
-                      <p className="text-muted-foreground">Chưa phân bổ</p>
-                      <p
-                        className={cn(
-                          'font-medium tabular-nums',
-                          stats.unallocated > 0
-                            ? 'text-[var(--warning)]'
-                            : 'text-foreground',
-                        )}
-                      >
-                        {formatQuantity(stats.unallocated)}
                       </p>
                     </div>
                   </div>

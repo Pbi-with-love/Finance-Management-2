@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSeedDb } from '../frontend/src/mock/data.ts'
+import { lineAmount } from '../frontend/src/lib/calc.ts'
 
 test('createSeedDb is deterministic and produces expected entity counts and readable IDs', () => {
   const db1 = createSeedDb('2026-12-13')
@@ -23,9 +24,8 @@ test('createSeedDb is deterministic and produces expected entity counts and read
   assert.ok(db1.sales.every((s) => /^PK\d{4}$/.test(s.id)))
   assert.ok(db1.saleItems.every((i) => /^PK\d{4}-\d+$/.test(i.id)))
 
-  assert.ok(db1.seafoodDead.length >= 5, `expected ~6 dead records, got ${db1.seafoodDead.length}`)
-  assert.ok(db1.seafoodDead.every((d) => /^CC\d{4}$/.test(d.id)))
-  assert.ok(db1.seafoodDeadItems.every((i) => /^CC\d{4}-\d+$/.test(i.id)))
+  assert.equal('seafoodDead' in db1, false)
+  assert.equal('seafoodDeadItems' in db1, false)
 
   assert.ok(db1.statements.length >= 4)
   assert.ok(db1.statements.every((s) => /^BK\d{4}$/.test(s.id)))
@@ -65,48 +65,33 @@ test('createSeedDb satisfies all business invariants', () => {
     assert.ok(count >= 1 && count <= 4, `sale ${sale.id} must have 1-4 items, got ${count}`)
   }
 
-  // Dead seafood allocations:
-  // - allocations <= dead per saleItem
-  // - sum of allocations === record.deadQuantity for linked records
-  // - supplier & seafood match
-  // - at least 1 manual unlinked record exists
+  // No dead records / allocations; seed has a supplier+date with >= 2 distinct customers having deadQuantity > 0
+  assert.equal('seafoodDead' in db, false)
+  assert.equal('seafoodDeadItems' in db, false)
+
+  const saleMap = new Map(db.sales.map((s) => [s.id, s]))
   const saleItemMap = new Map(db.saleItems.map((i) => [i.id, i]))
-  const deadMap = new Map(db.seafoodDead.map((d) => [d.id, d]))
-  const allocBySaleItem = new Map()
-  const allocByDead = new Map()
-
-  for (const di of db.seafoodDeadItems) {
-    const si = saleItemMap.get(di.saleItemId)
-    const rec = deadMap.get(di.seafoodDeadId)
-    assert.ok(si, `missing saleItem ${di.saleItemId}`)
-    assert.ok(rec, `missing seafoodDead ${di.seafoodDeadId}`)
-    assert.equal(si.supplierId, rec.supplierId, `supplier mismatch on ${di.id}`)
-    assert.equal(si.seafoodId, rec.seafoodId, `seafood mismatch on ${di.id}`)
-    assert.ok(di.allocatedQuantity > 0)
-    allocBySaleItem.set(si.id, (allocBySaleItem.get(si.id) ?? 0) + di.allocatedQuantity)
-    allocByDead.set(rec.id, (allocByDead.get(rec.id) ?? 0) + di.allocatedQuantity)
-  }
-
-  for (const [saleItemId, totalAlloc] of allocBySaleItem.entries()) {
-    const si = saleItemMap.get(saleItemId)
-    assert.ok(totalAlloc <= si.deadQuantity + 1e-9, `over-allocated ${saleItemId}: ${totalAlloc} > ${si.deadQuantity}`)
-  }
-
-  let unlinkedCount = 0
-  for (const rec of db.seafoodDead) {
-    const totalAlloc = allocByDead.get(rec.id) ?? 0
-    if (totalAlloc === 0) {
-      unlinkedCount++
-    } else {
-      assert.ok(Math.abs(totalAlloc - rec.deadQuantity) < 1e-6, `linked record ${rec.id} alloc ${totalAlloc} != ${rec.deadQuantity}`)
+  const customersBySupplierDate = new Map()
+  for (const item of db.saleItems) {
+    if (item.deadQuantity <= 0) continue
+    const sale = saleMap.get(item.saleId)
+    assert.ok(sale, `missing sale ${item.saleId}`)
+    const key = `${item.supplierId}:${sale.saleDate}`
+    let set = customersBySupplierDate.get(key)
+    if (!set) {
+      set = new Set()
+      customersBySupplierDate.set(key, set)
     }
+    set.add(sale.customerId)
   }
-  assert.ok(unlinkedCount >= 1, 'expected at least 1 manual unlinked dead record')
+  assert.ok(
+    Array.from(customersBySupplierDate.values()).some((set) => set.size >= 2),
+    'expected a supplier+date with >= 2 distinct customers having deadQuantity > 0',
+  )
 
-  // Statements: no transaction in two active statements; cancelled items released; totalAmount === sum(items)
+  // Statements: no transaction in two active statements of the same type; cancelled items released; totalAmount === sum(items)
   const stmtMap = new Map(db.statements.map((s) => [s.id, s]))
-  const activeSaleItems = new Set()
-  const activeDead = new Set()
+  const activeByTypeAndSaleItem = new Set()
   const sumByStmt = new Map()
 
   for (const si of db.statementItems) {
@@ -119,13 +104,20 @@ test('createSeedDb satisfies all business invariants', () => {
     } else {
       assert.equal(si.releasedAt, null, `active statement item ${si.id} must have releasedAt === null`)
       if (si.saleItemId) {
-        assert.ok(!activeSaleItems.has(si.saleItemId), `saleItem ${si.saleItemId} in two active statements`)
-        activeSaleItems.add(si.saleItemId)
+        const key = `${stmt.type}:${si.saleItemId}`
+        assert.ok(!activeByTypeAndSaleItem.has(key), `saleItem ${si.saleItemId} in two active ${stmt.type} statements`)
+        activeByTypeAndSaleItem.add(key)
       }
-      if (si.seafoodDeadId) {
-        assert.ok(!activeDead.has(si.seafoodDeadId), `seafoodDead ${si.seafoodDeadId} in two active statements`)
-        activeDead.add(si.seafoodDeadId)
-      }
+    }
+
+    if (stmt.type === 'SUPPLIER') {
+      assert.ok(si.saleItemId, `SUPPLIER statement item ${si.id} must have saleItemId`)
+      const item = saleItemMap.get(si.saleItemId)
+      assert.ok(item, `missing saleItem ${si.saleItemId}`)
+      assert.equal(item.supplierId, stmt.supplierId, `supplier mismatch on ${si.id}`)
+      assert.equal(si.quantity, item.deadQuantity, `quantity must equal deadQuantity on ${si.id}`)
+      assert.equal(si.deadQuantity, 0, `deadQuantity must be 0 on SUPPLIER statement item ${si.id}`)
+      assert.equal(si.amount, lineAmount(si.quantity, si.unitPrice), `amount mismatch on ${si.id}`)
     }
   }
 

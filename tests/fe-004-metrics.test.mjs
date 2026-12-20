@@ -6,10 +6,6 @@ import { lineAmount, netQuantity } from '../frontend/src/lib/calc.ts'
 import {
   netSales,
   dailyNetSales,
-  deadCompensation,
-  unallocated,
-  unallocatedBySupplier,
-  totalUnallocated,
   outstandingByCustomer,
   settledTotal,
   customerStats,
@@ -61,24 +57,8 @@ function makeFixtureDb() {
       { id: 'PK0003-1', saleId: 'PK0003', supplierId: 'XU002', seafoodId: 'HS002', soldQuantity: 5, deadQuantity: 0.2, unitPrice: 250000, createdAt: ts, updatedAt: ts },
       // PK0003-2: dead = 0.5, will be fully allocated (XU003 -> total unallocated 0, omitted)
       { id: 'PK0003-2', saleId: 'PK0003', supplierId: 'XU003', seafoodId: 'HS001', soldQuantity: 2, deadQuantity: 0.5, unitPrice: 300000, createdAt: ts, updatedAt: ts },
-      // PK0004 (outside 10..12): dead = 0.25, over-allocated to test clamping to 0
+      // PK0004 (outside 10..12): dead = 0.25
       { id: 'PK0004-1', saleId: 'PK0004', supplierId: 'XU001', seafoodId: 'HS001', soldQuantity: 4, deadQuantity: 0.25, unitPrice: 300000, createdAt: ts, updatedAt: ts },
-    ],
-    seafoodDead: [
-      // Outside range
-      { id: 'CC0001', supplierId: 'XU001', seafoodId: 'HS001', recordDate: '2026-12-09', deadQuantity: 0.1, unitPrice: 200000, note: null, createdAt: ts, updatedAt: ts },
-      // Start boundary
-      { id: 'CC0002', supplierId: 'XU001', seafoodId: 'HS001', recordDate: '2026-12-10', deadQuantity: 0.2, unitPrice: 200000, note: null, createdAt: ts, updatedAt: ts },
-      // End boundary
-      { id: 'CC0003', supplierId: 'XU003', seafoodId: 'HS001', recordDate: '2026-12-12', deadQuantity: 0.5, unitPrice: 185000, note: null, createdAt: ts, updatedAt: ts },
-    ],
-    seafoodDeadItems: [
-      // Partial allocation on PK0002-1: 1.5 - 1.2 = 0.3 unallocated for XU001
-      { id: 'CC0002-1', seafoodDeadId: 'CC0002', saleItemId: 'PK0002-1', allocatedQuantity: 1.2, createdAt: ts },
-      // Full allocation on PK0003-2: 0.5 - 0.5 = 0 for XU003
-      { id: 'CC0003-1', seafoodDeadId: 'CC0003', saleItemId: 'PK0003-2', allocatedQuantity: 0.5, createdAt: ts },
-      // Over-allocation on PK0004-1: 0.25 - 0.4 -> clamps to 0
-      { id: 'CC0004-1', seafoodDeadId: 'CC0002', saleItemId: 'PK0004-1', allocatedQuantity: 0.4, createdAt: ts },
     ],
     statements: [
       // CUSTOMER CLOSED -> included in outstanding
@@ -128,35 +108,6 @@ test('dailyNetSales returns one entry per day from..to and fills missing days wi
   ])
 })
 
-test('deadCompensation sums lineAmount over seafoodDead records within inclusive range', () => {
-  const db = makeFixtureDb()
-  const range = { from: '2026-12-10', to: '2026-12-12' }
-  // CC0002: lineAmount(0.2, 200000) = 40000
-  // CC0003: lineAmount(0.5, 185000) = 92500
-  assert.equal(deadCompensation(db, range), 132500)
-})
-
-test('unallocated clamps over-allocation to 0 and unallocatedBySupplier rounds 0.1 + 0.2 cleanly', () => {
-  const db = makeFixtureDb()
-
-  // Over-allocated saleItem PK0004-1 (dead 0.25, allocated 0.4) clamps to 0
-  const overAllocatedItem = db.saleItems.find((i) => i.id === 'PK0004-1')
-  assert.equal(unallocated(overAllocatedItem, db.seafoodDeadItems), 0)
-
-  // Partial allocation PK0002-1 (dead 1.5, allocated 1.2) -> 0.3
-  const partialItem = db.saleItems.find((i) => i.id === 'PK0002-1')
-  assert.equal(unallocated(partialItem, db.seafoodDeadItems), 0.3)
-
-  // unallocatedBySupplier: XU001 -> 0.3, XU002 -> 0.1 + 0.2 = 0.3, XU003 -> 0 (omitted)
-  const bySupplier = unallocatedBySupplier(db)
-  assert.equal(bySupplier.size, 2)
-  assert.equal(bySupplier.get('XU001'), 0.3)
-  assert.equal(bySupplier.get('XU002'), 0.3)
-  assert.equal(bySupplier.has('XU003'), false)
-
-  assert.equal(totalUnallocated(db), 0.6)
-})
-
 test('outstandingByCustomer excludes CANCELLED, SETTLED, and SUPPLIER statements; settledTotal filters by settledAt range', () => {
   const db = makeFixtureDb()
 
@@ -184,17 +135,15 @@ test('customerStats and supplierStats compute counts, dates, and 3-decimal quant
     lastSaleDate: null,
   })
 
-  // XU001: served only KH001 (PK0001-1, PK0002-1, PK0004-1), deadRecorded = 0.1 + 0.2 = 0.3, unallocated = 0.3
+  // XU001: served only KH001 (PK0001-1, PK0002-1, PK0004-1), deadRecorded = 0 + 1.5 + 0.25 = 1.75
   assert.deepEqual(supplierStats(db, 'XU001'), {
     customersServed: 1,
-    deadRecorded: 0.3,
-    unallocated: 0.3,
+    deadRecorded: 1.75,
   })
-  // XU002: served KH001 (PK0002-2) and KH002 (PK0003-1) -> 2 customers, deadRecorded = 0, unallocated = 0.3
+  // XU002: served KH001 (PK0002-2) and KH002 (PK0003-1) -> 2 customers, deadRecorded = 0.1 + 0.2 = 0.3
   assert.deepEqual(supplierStats(db, 'XU002'), {
     customersServed: 2,
-    deadRecorded: 0,
-    unallocated: 0.3,
+    deadRecorded: 0.3,
   })
 })
 
@@ -221,6 +170,5 @@ test('missingPrices checks active seafood against general price only, and matche
     series.reduce((sum, pt) => sum + pt.amount, 0),
     netSales(seed, sevenDayRange),
   )
-  assert.ok(totalUnallocated(seed) > 0)
   assert.ok(outstandingByCustomer(seed).size > 0)
 })

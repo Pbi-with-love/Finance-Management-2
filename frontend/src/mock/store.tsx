@@ -6,11 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useLocation } from 'react-router'
-import {
-  activeStatementFor,
-  allocatedQuantity,
-  buildStatementLines,
-} from '../lib/calc.ts'
+import { activeStatementFor, buildStatementLines } from '../lib/calc.ts'
 import { todayBusinessDate } from '../lib/format.ts'
 import { createSeedDb } from './data.ts'
 import type {
@@ -22,8 +18,6 @@ import type {
   SaleItem,
   Seafood,
   SeafoodCategory,
-  SeafoodDead,
-  SeafoodDeadItem,
   Statement,
   StatementItem,
   StatementType,
@@ -43,16 +37,6 @@ export interface SaleInput {
     deadQuantity: number
     unitPrice: number
   }[]
-}
-
-export interface SeafoodDeadInput {
-  supplierId: string
-  seafoodId: string
-  recordDate: string
-  deadQuantity: number
-  unitPrice: number
-  note: string | null
-  allocations: { saleItemId: string; allocatedQuantity: number }[]
 }
 
 export interface DailyPriceInput {
@@ -89,13 +73,12 @@ export interface StoreValue extends Db {
   createSale: (input: SaleInput) => Sale
   updateSale: (id: string, input: SaleInput) => Sale
   deleteSale: (id: string) => void
-  createSeafoodDead: (input: SeafoodDeadInput) => SeafoodDead
-  deleteSeafoodDead: (id: string) => void
   closeStatement: (input: {
     type: StatementType
     partyId: string
     startDate: string
     endDate: string
+    prices?: Record<string, number>
   }) => Statement
   settleStatement: (id: string) => void
   cancelStatement: (id: string) => void
@@ -461,9 +444,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const existingItems = cur.saleItems.filter((i) => i.saleId === id)
     for (const item of existingItems) {
-      if (cur.seafoodDeadItems.some((d) => d.saleItemId === item.id)) {
-        throw new Error('Không thể sửa phiếu đã có hàng chết được phân bổ')
-      }
       if (activeStatementFor(cur, { saleItemId: item.id }) !== null) {
         throw new Error('Không thể sửa phiếu đã chốt bảng kê')
       }
@@ -510,9 +490,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const existingItems = cur.saleItems.filter((i) => i.saleId === id)
     for (const item of existingItems) {
-      if (cur.seafoodDeadItems.some((d) => d.saleItemId === item.id)) {
-        throw new Error('Không thể xóa phiếu đã có hàng chết được phân bổ')
-      }
       if (activeStatementFor(cur, { saleItemId: item.id }) !== null) {
         throw new Error('Không thể xóa phiếu đã chốt bảng kê')
       }
@@ -525,123 +502,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }
 
-  const createSeafoodDead = (input: SeafoodDeadInput): SeafoodDead => {
-    const cur = dbRef.current
-    if (!input.supplierId || !cur.suppliers.some((s) => s.id === input.supplierId)) {
-      throw new Error('Vui lòng chọn xưởng hợp lệ')
-    }
-    if (!input.seafoodId || !cur.seafood.some((s) => s.id === input.seafoodId)) {
-      throw new Error('Vui lòng chọn loại hải sản hợp lệ')
-    }
-    if (!input.recordDate) {
-      throw new Error('Vui lòng chọn ngày ghi nhận')
-    }
-    if (!Number.isFinite(input.deadQuantity) || input.deadQuantity <= 0) {
-      throw new Error('Số lượng cua chết phải lớn hơn 0')
-    }
-    if (!Number.isFinite(input.unitPrice) || input.unitPrice < 0) {
-      throw new Error('Đơn giá đối soát không được âm')
-    }
-
-    if (input.allocations.length > 0) {
-      const seenSaleItems = new Set<string>()
-      let totalAllocGrams = 0
-
-      for (const alloc of input.allocations) {
-        if (seenSaleItems.has(alloc.saleItemId)) {
-          throw new Error('Không thể phân bổ trùng một dòng phiếu khách')
-        }
-        seenSaleItems.add(alloc.saleItemId)
-
-        if (!Number.isFinite(alloc.allocatedQuantity) || alloc.allocatedQuantity <= 0) {
-          throw new Error('Số lượng phân bổ phải lớn hơn 0')
-        }
-
-        const saleItem = cur.saleItems.find((i) => i.id === alloc.saleItemId)
-        if (!saleItem) {
-          throw new Error('Không tìm thấy dòng phiếu khách được chọn')
-        }
-        if (
-          saleItem.supplierId !== input.supplierId ||
-          saleItem.seafoodId !== input.seafoodId
-        ) {
-          throw new Error('Dòng phiếu khách không khớp xưởng hoặc loại hải sản')
-        }
-
-        const alreadyAllocated = allocatedQuantity(
-          saleItem.id,
-          cur.seafoodDeadItems,
-        )
-        const remainingGrams =
-          Math.round(saleItem.deadQuantity * 1000) -
-          Math.round(alreadyAllocated * 1000)
-        const allocGrams = Math.round(alloc.allocatedQuantity * 1000)
-
-        if (allocGrams > remainingGrams) {
-          throw new Error('Số lượng phân bổ vượt quá hàng chết còn lại')
-        }
-        totalAllocGrams += allocGrams
-      }
-
-      if (totalAllocGrams !== Math.round(input.deadQuantity * 1000)) {
-        throw new Error('Tổng số lượng phân bổ phải bằng số lượng cua chết')
-      }
-    }
-
-    const now = new Date().toISOString()
-    const deadId = nextSequentialId(cur.seafoodDead, 'CC', 4)
-
-    const record: SeafoodDead = {
-      id: deadId,
-      supplierId: input.supplierId,
-      seafoodId: input.seafoodId,
-      recordDate: input.recordDate,
-      deadQuantity: input.deadQuantity,
-      unitPrice: Math.round(input.unitPrice),
-      note: input.note?.trim() ? input.note.trim() : null,
-      createdAt: now,
-      updatedAt: now,
-    }
-
-    const deadItems: SeafoodDeadItem[] = input.allocations.map((alloc, idx) => ({
-      id: `${deadId}-${idx + 1}`,
-      seafoodDeadId: deadId,
-      saleItemId: alloc.saleItemId,
-      allocatedQuantity: alloc.allocatedQuantity,
-      createdAt: now,
-    }))
-
-    commitDb({
-      ...cur,
-      seafoodDead: [...cur.seafoodDead, record],
-      seafoodDeadItems: [...cur.seafoodDeadItems, ...deadItems],
-    })
-    return record
-  }
-
-  const deleteSeafoodDead = (id: string): void => {
-    const cur = dbRef.current
-    const existing = cur.seafoodDead.find((d) => d.id === id)
-    if (!existing) throw new Error('Không tìm thấy phiếu cua chết')
-
-    if (activeStatementFor(cur, { seafoodDeadId: id }) !== null) {
-      throw new Error('Không thể xóa phiếu cua chết đã chốt bảng kê')
-    }
-
-    commitDb({
-      ...cur,
-      seafoodDead: cur.seafoodDead.filter((d) => d.id !== id),
-      seafoodDeadItems: cur.seafoodDeadItems.filter(
-        (i) => i.seafoodDeadId !== id,
-      ),
-    })
-  }
-
   const closeStatement = (input: {
     type: StatementType
     partyId: string
     startDate: string
     endDate: string
+    prices?: Record<string, number>
   }): Statement => {
     const cur = dbRef.current
     if (!input.partyId) {
@@ -690,7 +556,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: `${statementId}-${idx + 1}`,
       statementId,
       saleItemId: line.saleItemId,
-      seafoodDeadId: line.seafoodDeadId,
       transactionDate: line.transactionDate,
       seafoodName: line.seafoodName,
       quantity: line.quantity,
@@ -779,8 +644,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dailyPrices: 0,
       sales: 0,
       saleItems: 0,
-      seafoodDead: 0,
-      seafoodDeadItems: 0,
       statements: 0,
       statementItems: 0,
       backups: 0,
@@ -792,8 +655,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dailyPrices: 0,
       sales: 0,
       saleItems: 0,
-      seafoodDead: 0,
-      seafoodDeadItems: 0,
       statements: 0,
       statementItems: 0,
       backups: 0,
@@ -822,8 +683,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     mergeById('seafood')
     mergeById('sales')
     mergeById('saleItems')
-    mergeById('seafoodDead')
-    mergeById('seafoodDeadItems')
     mergeById('statements')
     mergeById('statementItems')
     mergeById('backups')
@@ -871,8 +730,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     createSale,
     updateSale,
     deleteSale,
-    createSeafoodDead,
-    deleteSeafoodDead,
     closeStatement,
     settleStatement,
     cancelStatement,

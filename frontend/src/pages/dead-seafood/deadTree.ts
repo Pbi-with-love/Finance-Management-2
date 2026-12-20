@@ -1,7 +1,5 @@
 import { lineAmount } from '../../lib/calc.ts'
-import type { Db, SeafoodDeadItem } from '../../mock/types.ts'
-
-export const MANUAL_GROUP_LABEL = '(Ghi tay)'
+import type { Db } from '../../mock/types.ts'
 
 export type DeadTreeFilter = {
   supplierId: string | null
@@ -9,203 +7,185 @@ export type DeadTreeFilter = {
   to: string | null
 }
 
+export type DeadTreePrices = Record<string, Record<string, number | null>>
+
 export type DeadTreeLine = {
-  recordId: string
+  saleItemId: string
+  saleId: string
+  seafoodId: string
   seafoodName: string
   quantity: number
-  unitPrice: number
-  amount: number
+  unitPrice: number | null
+  amount: number | null
 }
 
 export type DeadTreeCustomer = {
-  customerId: string | null
+  customerId: string
   name: string
   lines: DeadTreeLine[]
 }
 
 export type DeadTreeDay = {
   date: string
-  total: number
+  total: number | null
   customers: DeadTreeCustomer[]
 }
 
 export type DeadTreeSupplier = {
   supplierId: string
   name: string
-  total: number
+  seafood: { seafoodId: string; name: string }[]
+  total: number | null
   days: DeadTreeDay[]
 }
 
 export type DeadTree = {
   suppliers: DeadTreeSupplier[]
-  total: number
-}
-
-type LineEntry = {
-  allocId: string
-  line: DeadTreeLine
-}
-
-type CustomerBucket = {
-  customerId: string | null
-  name: string
-  entries: LineEntry[]
+  total: number | null
 }
 
 type DayBucket = {
-  total: number
-  customers: Map<string, CustomerBucket>
+  customers: Map<string, DeadTreeLine[]>
+}
+
+type SupplierBucket = {
+  seafood: Map<string, string>
+  days: Map<string, DayBucket>
+}
+
+function sumOrNull(values: (number | null)[]): number | null {
+  let total = 0
+  for (const val of values) {
+    if (val === null) return null
+    total += val
+  }
+  return total
 }
 
 export function buildDeadTree(
-  db: Pick<
-    Db,
-    | 'seafoodDead'
-    | 'seafoodDeadItems'
-    | 'saleItems'
-    | 'sales'
-    | 'customers'
-    | 'suppliers'
-    | 'seafood'
-  >,
+  db: Pick<Db, 'saleItems' | 'sales' | 'customers' | 'suppliers' | 'seafood'>,
   filter: DeadTreeFilter,
+  prices: DeadTreePrices = {},
 ): DeadTree {
   const supplierNames = new Map(db.suppliers.map((s) => [s.id, s.name]))
   const customerNames = new Map(db.customers.map((c) => [c.id, c.name]))
   const seafoodNames = new Map(db.seafood.map((s) => [s.id, s.name]))
   const saleMap = new Map(db.sales.map((s) => [s.id, s]))
-  const saleItemMap = new Map(db.saleItems.map((i) => [i.id, i]))
 
-  const itemsByDeadId = new Map<string, SeafoodDeadItem[]>()
-  for (const item of db.seafoodDeadItems) {
-    const list = itemsByDeadId.get(item.seafoodDeadId)
-    if (list) {
-      list.push(item)
-    } else {
-      itemsByDeadId.set(item.seafoodDeadId, [item])
-    }
-  }
+  const supplierBuckets = new Map<string, SupplierBucket>()
 
-  const supplierBuckets = new Map<string, Map<string, DayBucket>>()
-
-  for (const record of db.seafoodDead) {
-    if (filter.supplierId !== null && record.supplierId !== filter.supplierId) {
+  for (const item of db.saleItems) {
+    if (!Number.isFinite(item.deadQuantity) || item.deadQuantity <= 0) {
       continue
     }
-    if (filter.from !== null && record.recordDate < filter.from) {
+    if (filter.supplierId !== null && item.supplierId !== filter.supplierId) {
       continue
     }
-    if (filter.to !== null && record.recordDate > filter.to) {
+    const sale = saleMap.get(item.saleId)
+    if (!sale) continue
+    if (filter.from !== null && sale.saleDate < filter.from) {
+      continue
+    }
+    if (filter.to !== null && sale.saleDate > filter.to) {
       continue
     }
 
-    let dayMap = supplierBuckets.get(record.supplierId)
-    if (!dayMap) {
-      dayMap = new Map()
-      supplierBuckets.set(record.supplierId, dayMap)
+    let supplierBucket = supplierBuckets.get(item.supplierId)
+    if (!supplierBucket) {
+      supplierBucket = { seafood: new Map(), days: new Map() }
+      supplierBuckets.set(item.supplierId, supplierBucket)
     }
 
-    let dayBucket = dayMap.get(record.recordDate)
+    const seafoodName = seafoodNames.get(item.seafoodId) ?? item.seafoodId
+    supplierBucket.seafood.set(item.seafoodId, seafoodName)
+
+    let dayBucket = supplierBucket.days.get(sale.saleDate)
     if (!dayBucket) {
-      dayBucket = { total: 0, customers: new Map() }
-      dayMap.set(record.recordDate, dayBucket)
+      dayBucket = { customers: new Map() }
+      supplierBucket.days.set(sale.saleDate, dayBucket)
     }
 
-    const recordTotal = lineAmount(record.deadQuantity, record.unitPrice)
-    dayBucket.total += recordTotal
+    const rawPrice = prices[item.supplierId]?.[item.seafoodId]
+    const unitPrice =
+      typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice > 0
+        ? rawPrice
+        : null
+    const amount =
+      unitPrice !== null ? lineAmount(item.deadQuantity, unitPrice) : null
 
-    const seafoodName = seafoodNames.get(record.seafoodId) ?? record.seafoodId
-    const allocations = itemsByDeadId.get(record.id)
-
-    const addLine = (
-      customerId: string | null,
-      customerName: string,
-      allocId: string,
-      line: DeadTreeLine,
-    ) => {
-      const key = customerId === null ? 'manual' : `customer:${customerId}`
-      let bucket = dayBucket.customers.get(key)
-      if (!bucket) {
-        bucket = { customerId, name: customerName, entries: [] }
-        dayBucket.customers.set(key, bucket)
-      }
-      bucket.entries.push({ allocId, line })
+    let customerLines = dayBucket.customers.get(sale.customerId)
+    if (!customerLines) {
+      customerLines = []
+      dayBucket.customers.set(sale.customerId, customerLines)
     }
 
-    if (allocations && allocations.length > 0) {
-      const sortedAllocs = [...allocations].sort((a, b) =>
-        a.id.localeCompare(b.id),
-      )
-      for (const alloc of sortedAllocs) {
-        const saleItem = saleItemMap.get(alloc.saleItemId)
-        const sale = saleItem ? saleMap.get(saleItem.saleId) : undefined
-        const customerId = sale ? sale.customerId : null
-        const customerName =
-          customerId !== null
-            ? (customerNames.get(customerId) ?? customerId)
-            : MANUAL_GROUP_LABEL
-
-        addLine(customerId, customerName, alloc.id, {
-          recordId: record.id,
-          seafoodName,
-          quantity: alloc.allocatedQuantity,
-          unitPrice: record.unitPrice,
-          amount: lineAmount(alloc.allocatedQuantity, record.unitPrice),
-        })
-      }
-    } else {
-      addLine(null, MANUAL_GROUP_LABEL, '', {
-        recordId: record.id,
-        seafoodName,
-        quantity: record.deadQuantity,
-        unitPrice: record.unitPrice,
-        amount: recordTotal,
-      })
-    }
+    customerLines.push({
+      saleItemId: item.id,
+      saleId: item.saleId,
+      seafoodId: item.seafoodId,
+      seafoodName,
+      quantity: item.deadQuantity,
+      unitPrice,
+      amount,
+    })
   }
 
   const suppliers: DeadTreeSupplier[] = Array.from(supplierBuckets.entries())
-    .map(([supplierId, dayMap]) => {
-      const days: DeadTreeDay[] = Array.from(dayMap.entries())
+    .map(([supplierId, supplierBucket]) => {
+      const days: DeadTreeDay[] = Array.from(supplierBucket.days.entries())
         .map(([date, dayBucket]) => {
           const customers: DeadTreeCustomer[] = Array.from(
-            dayBucket.customers.values(),
+            dayBucket.customers.entries(),
           )
-            .map((bucket) => ({
-              customerId: bucket.customerId,
-              name: bucket.name,
-              lines: [...bucket.entries]
-                .sort(
-                  (a, b) =>
-                    a.line.recordId.localeCompare(b.line.recordId) ||
-                    a.allocId.localeCompare(b.allocId),
-                )
-                .map((e) => e.line),
+            .map(([customerId, lines]) => ({
+              customerId,
+              name: customerNames.get(customerId) ?? customerId,
+              lines: [...lines].sort((a, b) =>
+                a.saleItemId.localeCompare(b.saleItemId),
+              ),
             }))
-            .sort((a, b) => {
-              if (a.customerId === null && b.customerId !== null) return 1
-              if (a.customerId !== null && b.customerId === null) return -1
-              return a.name.localeCompare(b.name, 'vi')
-            })
+            .sort(
+              (a, b) =>
+                a.name.localeCompare(b.name, 'vi') ||
+                a.customerId.localeCompare(b.customerId),
+            )
+
+          const dayTotal = sumOrNull(
+            customers.flatMap((c) => c.lines.map((l) => l.amount)),
+          )
 
           return {
             date,
-            total: dayBucket.total,
+            total: dayTotal,
             customers,
           }
         })
         .sort((a, b) => a.date.localeCompare(b.date))
 
-      const total = days.reduce((sum, d) => sum + d.total, 0)
+      const seafood = Array.from(supplierBucket.seafood.entries())
+        .map(([seafoodId, name]) => ({ seafoodId, name }))
+        .sort(
+          (a, b) =>
+            a.name.localeCompare(b.name, 'vi') ||
+            a.seafoodId.localeCompare(b.seafoodId),
+        )
+
       return {
         supplierId,
         name: supplierNames.get(supplierId) ?? supplierId,
-        total,
+        seafood,
+        total: sumOrNull(days.map((d) => d.total)),
         days,
       }
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'vi') ||
+        a.supplierId.localeCompare(b.supplierId),
+    )
 
-  const total = suppliers.reduce((sum, s) => sum + s.total, 0)
+  const total =
+    suppliers.length === 0 ? 0 : sumOrNull(suppliers.map((s) => s.total))
+
   return { suppliers, total }
 }

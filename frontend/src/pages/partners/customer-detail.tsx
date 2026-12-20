@@ -32,7 +32,6 @@ import {
   findDailyPrice,
   lineAmount,
   netQuantity,
-  saleSettlementState,
 } from '@/lib/calc'
 import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, formatVnd, labels } from '@/lib/format'
@@ -40,17 +39,10 @@ import { useDemoState, useStore } from '@/mock/store'
 import type {
   DailyPrice,
   Sale,
-  SettlementState,
   Statement,
   StatementStatus,
 } from '@/mock/types'
 import { customerStats, outstandingByCustomer } from '../dashboard/metrics'
-
-const SETTLEMENT_TONE: Record<SettlementState, StatusBadgeTone> = {
-  OPEN: 'neutral',
-  CLOSED: 'info',
-  SETTLED: 'success',
-}
 
 const STATEMENT_TONE: Record<StatementStatus, StatusBadgeTone> = {
   CLOSED: 'info',
@@ -275,18 +267,6 @@ export default function CustomerDetailPage() {
       align: 'right',
       cell: (sale) => formatVnd(saleTotalsById.get(sale.id) ?? 0),
     },
-    {
-      key: 'settlement',
-      header: 'Trạng thái chốt sổ',
-      cell: (sale) => {
-        const state = saleSettlementState(store, sale.id)
-        return (
-          <StatusBadge tone={SETTLEMENT_TONE[state]}>
-            {labels.settlement[state]}
-          </StatusBadge>
-        )
-      },
-    },
   ]
 
   const priceColumns: DataTableColumn<DailyPrice>[] = [
@@ -489,7 +469,6 @@ export default function CustomerDetailPage() {
             />
           }
           mobileCard={(sale) => {
-            const state = saleSettlementState(store, sale.id)
             const amount = saleTotalsById.get(sale.id) ?? 0
             return (
               <div className="space-y-2 rounded-xl border border-border bg-card p-4">
@@ -501,9 +480,6 @@ export default function CustomerDetailPage() {
                   >
                     {sale.id}
                   </Link>
-                  <StatusBadge tone={SETTLEMENT_TONE[state]}>
-                    {labels.settlement[state]}
-                  </StatusBadge>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <span className="text-muted-foreground tabular-nums">

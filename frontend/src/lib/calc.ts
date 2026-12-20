@@ -1,9 +1,6 @@
 import type {
-  AllocationState,
   DailyPrice,
   Db,
-  SeafoodDeadItem,
-  SettlementState,
   Statement,
   StatementItem,
   StatementType,
@@ -71,78 +68,20 @@ export function previousDailyPrice(
   return latest
 }
 
-export function allocatedQuantity(
-  saleItemId: string,
-  deadItems: SeafoodDeadItem[],
-): number {
-  let totalGrams = 0
-  for (const item of deadItems) {
-    if (item.saleItemId === saleItemId) {
-      totalGrams += Math.round(item.allocatedQuantity * 1000)
-    }
-  }
-  return totalGrams / 1000
-}
-
-export function allocationState(
-  deadQuantity: number,
-  allocated: number,
-): AllocationState {
-  const deadGrams = Math.round(deadQuantity * 1000)
-  if (deadGrams <= 0) return 'NONE'
-  const allocGrams = Math.round(allocated * 1000)
-  if (allocGrams <= 0) return 'UNRECORDED'
-  if (allocGrams >= deadGrams) return 'FULL'
-  return 'PARTIAL'
-}
-
 export function activeStatementFor(
   db: Pick<Db, 'statements' | 'statementItems'>,
-  target: { saleItemId: string } | { seafoodDeadId: string },
+  target: { saleItemId: string; type?: StatementType },
 ): Statement | null {
   const stmtMap = new Map(db.statements.map((s) => [s.id, s]))
   for (const item of db.statementItems) {
     if (item.releasedAt !== null) continue
-    const matches =
-      'saleItemId' in target
-        ? item.saleItemId === target.saleItemId
-        : item.seafoodDeadId === target.seafoodDeadId
-    if (!matches) continue
+    if (item.saleItemId !== target.saleItemId) continue
     const stmt = stmtMap.get(item.statementId)
-    if (stmt && stmt.status !== 'CANCELLED') {
-      return stmt
-    }
+    if (!stmt || stmt.status === 'CANCELLED') continue
+    if (target.type !== undefined && stmt.type !== target.type) continue
+    return stmt
   }
   return null
-}
-
-export function saleSettlementState(
-  db: Pick<Db, 'saleItems' | 'statements' | 'statementItems'>,
-  saleId: string,
-): SettlementState {
-  const items = db.saleItems.filter((i) => i.saleId === saleId)
-  if (items.length === 0) return 'OPEN'
-  const activeStatements = items.map((item) =>
-    activeStatementFor(db, { saleItemId: item.id }),
-  )
-  const covered = activeStatements.filter((s): s is Statement => s !== null)
-  if (covered.length === 0) return 'OPEN'
-  if (
-    covered.length === items.length &&
-    covered.some((s) => s.status === 'SETTLED')
-  ) {
-    return 'SETTLED'
-  }
-  return 'CLOSED'
-}
-
-export function deadSettlementState(
-  db: Pick<Db, 'statements' | 'statementItems'>,
-  seafoodDeadId: string,
-): SettlementState {
-  const stmt = activeStatementFor(db, { seafoodDeadId })
-  if (!stmt) return 'OPEN'
-  return stmt.status === 'SETTLED' ? 'SETTLED' : 'CLOSED'
 }
 
 export type DraftStatementLine = Omit<
@@ -153,18 +92,14 @@ export type DraftStatementLine = Omit<
 export function buildStatementLines(
   db: Pick<
     Db,
-    | 'sales'
-    | 'saleItems'
-    | 'seafoodDead'
-    | 'seafood'
-    | 'statements'
-    | 'statementItems'
+    'sales' | 'saleItems' | 'seafood' | 'statements' | 'statementItems'
   >,
   params: {
     type: StatementType
     partyId: string
     startDate: string
     endDate: string
+    prices?: Record<string, number>
   },
 ): { lines: DraftStatementLine[]; total: number } {
   const seafoodMap = new Map(db.seafood.map((s) => [s.id, s]))
@@ -184,7 +119,10 @@ export function buildStatementLines(
     const eligibleItems = db.saleItems
       .filter((item) => {
         if (!matchingSales.has(item.saleId)) return false
-        return activeStatementFor(db, { saleItemId: item.id }) === null
+        return (
+          activeStatementFor(db, { saleItemId: item.id, type: 'CUSTOMER' }) ===
+          null
+        )
       })
       .sort((a, b) => {
         const dateA = matchingSales.get(a.saleId)!.saleDate
@@ -198,7 +136,6 @@ export function buildStatementLines(
       const net = netQuantity(item.soldQuantity, item.deadQuantity)
       return {
         saleItemId: item.id,
-        seafoodDeadId: null,
         transactionDate: sale.saleDate,
         seafoodName: seafoodMap.get(item.seafoodId)?.name ?? item.seafoodId,
         quantity: item.soldQuantity,
@@ -212,31 +149,48 @@ export function buildStatementLines(
     return { lines, total }
   }
 
-  const eligibleDead = db.seafoodDead
-    .filter((rec) => {
-      if (rec.supplierId !== params.partyId) return false
-      if (rec.recordDate < params.startDate || rec.recordDate > params.endDate) {
-        return false
-      }
-      return activeStatementFor(db, { seafoodDeadId: rec.id }) === null
+  const salesInRange = new Map(
+    db.sales
+      .filter(
+        (s) => s.saleDate >= params.startDate && s.saleDate <= params.endDate,
+      )
+      .map((s) => [s.id, s]),
+  )
+
+  const eligibleItems = db.saleItems
+    .filter((item) => {
+      if (item.supplierId !== params.partyId) return false
+      if (item.deadQuantity <= 0) return false
+      if (!salesInRange.has(item.saleId)) return false
+      return (
+        activeStatementFor(db, { saleItemId: item.id, type: 'SUPPLIER' }) ===
+        null
+      )
     })
     .sort((a, b) => {
-      if (a.recordDate !== b.recordDate) {
-        return a.recordDate.localeCompare(b.recordDate)
-      }
+      const dateA = salesInRange.get(a.saleId)!.saleDate
+      const dateB = salesInRange.get(b.saleId)!.saleDate
+      if (dateA !== dateB) return dateA.localeCompare(dateB)
       return a.id.localeCompare(b.id)
     })
 
-  const lines: DraftStatementLine[] = eligibleDead.map((rec) => ({
-    saleItemId: null,
-    seafoodDeadId: rec.id,
-    transactionDate: rec.recordDate,
-    seafoodName: seafoodMap.get(rec.seafoodId)?.name ?? rec.seafoodId,
-    quantity: rec.deadQuantity,
-    deadQuantity: 0,
-    unitPrice: rec.unitPrice,
-    amount: lineAmount(rec.deadQuantity, rec.unitPrice),
-  }))
+  const lines: DraftStatementLine[] = eligibleItems.map((item) => {
+    const unitPrice = params.prices?.[item.seafoodId]
+    if (unitPrice === undefined || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+      throw new Error('Chưa nhập đủ giá cua chết')
+    }
+    const saleDate = salesInRange.get(item.saleId)!.saleDate
+    const quantity = item.deadQuantity
+    return {
+      saleItemId: item.id,
+      transactionDate: saleDate,
+      seafoodName: seafoodMap.get(item.seafoodId)?.name ?? item.seafoodId,
+      quantity,
+      deadQuantity: 0,
+      unitPrice,
+      amount: lineAmount(quantity, unitPrice),
+    }
+  })
 
   const total = lines.reduce((sum, l) => sum + l.amount, 0)
   return { lines, total }

@@ -1,7 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { EmptyState } from '@/components/shared/EmptyState'
-import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -22,11 +19,10 @@ export interface StatementPreviewProps {
   endDate: string
   lines: DraftStatementLine[]
   total: number
-  renderTrace?: (line: DraftStatementLine) => ReactNode
 }
 
 function getLineKey(line: DraftStatementLine, index: number): string {
-  return line.saleItemId ?? line.seafoodDeadId ?? `${line.transactionDate}-${index}`
+  return line.saleItemId ?? `${line.transactionDate}-${index}`
 }
 
 export function StatementPreview({
@@ -36,14 +32,8 @@ export function StatementPreview({
   endDate,
   lines,
   total,
-  renderTrace,
 }: StatementPreviewProps) {
-  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(
-    () => new Set(),
-  )
-
   const isSupplier = type === 'SUPPLIER'
-  const showTrace = isSupplier && Boolean(renderTrace)
 
   const title = isSupplier
     ? 'BẢNG KÊ ĐỐI SOÁT HÀNG CHẾT XƯỞNG'
@@ -52,18 +42,6 @@ export function StatementPreview({
   const totalLabel = isSupplier
     ? 'Tổng tiền đối soát hàng chết'
     : 'Tổng tiền phải thanh toán'
-
-  const toggleExpand = (key: string) => {
-    setExpandedKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
-  }
 
   return (
     <section
@@ -96,7 +74,6 @@ export function StatementPreview({
           <div className="space-y-3 md:hidden print:hidden">
             {lines.map((line, index) => {
               const key = getLineKey(line, index)
-              const isExpanded = expandedKeys.has(key)
 
               if (isSupplier) {
                 return (
@@ -110,7 +87,7 @@ export function StatementPreview({
                           {line.seafoodName}
                         </p>
                         <p className="text-xs text-muted-foreground tabular-nums">
-                          Ngày ghi nhận: {formatDate(line.transactionDate)}
+                          Ngày bán: {formatDate(line.transactionDate)}
                         </p>
                       </div>
                       <p className="shrink-0 font-semibold text-foreground tabular-nums">
@@ -131,34 +108,6 @@ export function StatementPreview({
                         </span>
                       </div>
                     </div>
-                    {showTrace && renderTrace ? (
-                      <div className="border-t border-border pt-2 print:hidden">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-expanded={isExpanded}
-                          onClick={() => toggleExpand(key)}
-                          className="h-7 cursor-pointer px-2 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          {isExpanded ? (
-                            <ChevronDown className="size-3.5" />
-                          ) : (
-                            <ChevronRight className="size-3.5" />
-                          )}
-                          <span>
-                            {isExpanded
-                              ? 'Ẩn đơn khách liên kết'
-                              : 'Xem đơn khách liên kết'}
-                          </span>
-                        </Button>
-                        {isExpanded ? (
-                          <div className="mt-2 rounded-md bg-muted/40 p-2.5 text-xs">
-                            {renderTrace(line)}
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
                   </div>
                 )
               }
@@ -227,13 +176,10 @@ export function StatementPreview({
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  {showTrace ? (
-                    <TableHead className="w-10 px-2 print:hidden" />
-                  ) : null}
                   {isSupplier ? (
                     <>
                       <TableHead className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        Ngày ghi nhận
+                        Ngày bán
                       </TableHead>
                       <TableHead className="px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                         Hải sản
@@ -278,59 +224,26 @@ export function StatementPreview({
               <TableBody>
                 {lines.map((line, index) => {
                   const key = getLineKey(line, index)
-                  const isExpanded = expandedKeys.has(key)
 
                   if (isSupplier) {
                     return (
-                      <Fragment key={key}>
-                        <TableRow>
-                          {showTrace ? (
-                            <TableCell className="w-10 px-2 print:hidden">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-expanded={isExpanded}
-                                aria-label={
-                                  isExpanded
-                                    ? 'Thu gọn đối chiếu đơn khách'
-                                    : 'Xem đối chiếu đơn khách'
-                                }
-                                onClick={() => toggleExpand(key)}
-                                className="cursor-pointer"
-                              >
-                                {isExpanded ? (
-                                  <ChevronDown className="size-4" />
-                                ) : (
-                                  <ChevronRight className="size-4" />
-                                )}
-                              </Button>
-                            </TableCell>
-                          ) : null}
-                          <TableCell className="px-3 py-2.5 tabular-nums">
-                            {formatDate(line.transactionDate)}
-                          </TableCell>
-                          <TableCell className="px-3 py-2.5 font-medium">
-                            {line.seafoodName}
-                          </TableCell>
-                          <TableCell className="px-3 py-2.5 text-right tabular-nums">
-                            {formatQuantity(line.quantity)}
-                          </TableCell>
-                          <TableCell className="px-3 py-2.5 text-right tabular-nums">
-                            {formatVnd(line.unitPrice)}
-                          </TableCell>
-                          <TableCell className="px-3 py-2.5 text-right font-medium tabular-nums">
-                            {formatVnd(line.amount)}
-                          </TableCell>
-                        </TableRow>
-                        {showTrace && isExpanded && renderTrace ? (
-                          <TableRow className="bg-muted/25 hover:bg-muted/25 print:hidden">
-                            <TableCell colSpan={6} className="p-3.5">
-                              {renderTrace(line)}
-                            </TableCell>
-                          </TableRow>
-                        ) : null}
-                      </Fragment>
+                      <TableRow key={key}>
+                        <TableCell className="px-3 py-2.5 tabular-nums">
+                          {formatDate(line.transactionDate)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 font-medium">
+                          {line.seafoodName}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right tabular-nums">
+                          {formatQuantity(line.quantity)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right tabular-nums">
+                          {formatVnd(line.unitPrice)}
+                        </TableCell>
+                        <TableCell className="px-3 py-2.5 text-right font-medium tabular-nums">
+                          {formatVnd(line.amount)}
+                        </TableCell>
+                      </TableRow>
                     )
                   }
 
@@ -364,7 +277,6 @@ export function StatementPreview({
               </TableBody>
               <TableFooter>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  {showTrace ? <TableCell className="print:hidden" /> : null}
                   <TableCell
                     colSpan={isSupplier ? 4 : 6}
                     className="px-3 py-3 text-right font-semibold text-foreground"

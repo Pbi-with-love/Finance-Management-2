@@ -97,21 +97,12 @@ test('labels map all domain enums to expected Vietnamese strings', () => {
     CUSTOMER: 'Khách hàng',
     SUPPLIER: 'Xưởng',
   })
-  assert.deepEqual(labels.allocation, {
-    NONE: 'Không có hàng chết',
-    UNRECORDED: 'Chưa phân bổ',
-    PARTIAL: 'Phân bổ một phần',
-    FULL: 'Đã phân bổ đủ',
-  })
-  assert.deepEqual(labels.settlement, {
-    OPEN: 'Chưa chốt',
-    CLOSED: 'Đã chốt',
-    SETTLED: 'Đã thanh toán',
-  })
+  assert.equal(labels.allocation, undefined)
+  assert.equal(labels.settlement, undefined)
   assert.deepEqual(labels.priceSource, {
     CUSTOMER: 'Giá riêng khách',
     GENERAL: 'Giá chung',
     MANUAL: 'Nhập tay',
   })
-  assert.equal(labels.manualDeadRecord, 'Thủ công (không liên kết)')
+  assert.equal(labels.manualDeadRecord, undefined)
 })

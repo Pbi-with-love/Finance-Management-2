@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  AlertTriangle,
   ArrowRight,
   Calendar,
   FilePlus2,
@@ -17,10 +16,6 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorState } from '@/components/shared/ErrorState'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
-import {
-  StatusBadge,
-  type StatusBadgeTone,
-} from '@/components/shared/StatusBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,27 +24,22 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from '@/components/ui/chart'
-import { lineAmount, netQuantity, saleSettlementState } from '@/lib/calc'
+import { lineAmount, netQuantity } from '@/lib/calc'
 import {
   addDays,
   formatDate,
   formatDateLong,
-  formatQuantity,
   formatVnd,
   labels,
   todayBusinessDate,
 } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
-import type { SettlementState } from '@/mock/types'
 import {
   dailyNetSales,
-  deadCompensation,
   missingPrices,
   netSales,
   outstandingByCustomer,
   settledTotal,
-  totalUnallocated,
-  unallocatedBySupplier,
 } from './metrics'
 
 const CHART_CONFIG = {
@@ -58,12 +48,6 @@ const CHART_CONFIG = {
     color: 'var(--chart-1)',
   },
 } satisfies ChartConfig
-
-const SETTLEMENT_TONE: Record<SettlementState, StatusBadgeTone> = {
-  OPEN: 'neutral',
-  CLOSED: 'info',
-  SETTLED: 'success',
-}
 
 const QUICK_ACTIONS = [
   {
@@ -75,11 +59,6 @@ const QUICK_ACTIONS = [
     to: '/prices',
     label: 'Cập nhật bảng giá',
     icon: Tag,
-  },
-  {
-    to: '/dead-seafood',
-    label: 'Tạo phiếu cua chết',
-    icon: AlertTriangle,
   },
   {
     to: '/statements',
@@ -123,14 +102,6 @@ export default function DashboardPage() {
     () => new Map(store.customers.map((c) => [c.id, c])),
     [store.customers],
   )
-  const supplierMap = useMemo(
-    () => new Map(store.suppliers.map((s) => [s.id, s])),
-    [store.suppliers],
-  )
-  const seafoodMap = useMemo(
-    () => new Map(store.seafood.map((sf) => [sf.id, sf])),
-    [store.seafood],
-  )
 
   const saleTotalsById = useMemo(() => {
     const totals = new Map<string, number>()
@@ -148,11 +119,6 @@ export default function DashboardPage() {
     () => netSales(store, range),
     [store, range],
   )
-  const periodDeadComp = useMemo(
-    () => deadCompensation(store, range),
-    [store, range],
-  )
-  const currentUnallocated = useMemo(() => totalUnallocated(store), [store])
   const outstandingMap = useMemo(() => outstandingByCustomer(store), [store])
   const totalOutstanding = useMemo(() => {
     let sum = 0
@@ -182,28 +148,11 @@ export default function DashboardPage() {
       .slice(0, 5)
   }, [store.sales])
 
-  const recentDeadRecords = useMemo(() => {
-    return [...store.seafoodDead]
-      .sort((a, b) => {
-        if (a.recordDate !== b.recordDate) {
-          return b.recordDate.localeCompare(a.recordDate)
-        }
-        return b.id.localeCompare(a.id)
-      })
-      .slice(0, 5)
-  }, [store.seafoodDead])
-
   const topOutstandingCustomers = useMemo(() => {
     return Array.from(outstandingMap.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 5)
   }, [outstandingMap])
-
-  const unallocatedSuppliers = useMemo(() => {
-    return Array.from(unallocatedBySupplier(store).entries()).sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-    )
-  }, [store])
 
   const missingTodayPrices = useMemo(
     () => missingPrices(store, today),
@@ -272,10 +221,10 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <PageHeader title="Tổng quan" actions={headerActions} />
 
-      {/* 4 Summary Metric Cards */}
+      {/* 2 Summary Metric Cards */}
       <section
         aria-label="Chỉ số tổng quan"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
       >
         <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4">
           <p className="text-sm font-medium text-muted-foreground">
@@ -286,44 +235,6 @@ export default function DashboardPage() {
           </p>
           <p className="text-xs text-muted-foreground tabular-nums">
             {formatDate(range.from)} – {formatDate(range.to)}
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4">
-          <p className="text-sm font-medium text-muted-foreground">
-            Tiền đối soát cua chết trong kỳ
-          </p>
-          <p className="text-metric truncate text-foreground tabular-nums">
-            {formatVnd(periodDeadComp)}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Ghi nhận với xưởng trong kỳ
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border bg-card p-4">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-medium text-muted-foreground">
-              Cua chết chưa phân bổ (hiện tại)
-            </p>
-            {currentUnallocated > 0 ? (
-              <AlertTriangle
-                className="size-4 shrink-0 text-[var(--warning)]"
-                aria-hidden="true"
-              />
-            ) : null}
-          </div>
-          <p
-            className={
-              currentUnallocated > 0
-                ? 'text-metric truncate text-[var(--warning)] tabular-nums'
-                : 'text-metric truncate text-foreground tabular-nums'
-            }
-          >
-            {formatQuantity(currentUnallocated)}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Tổng tồn đọng hiện tại
           </p>
         </div>
 
@@ -347,7 +258,7 @@ export default function DashboardPage() {
 
       {/* Quick Actions Strip */}
       <section aria-label="Thao tác nhanh">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {QUICK_ACTIONS.map((item) => {
             const Icon = item.icon
             return (
@@ -483,7 +394,6 @@ export default function DashboardPage() {
                 const customerName =
                   customerMap.get(sale.customerId)?.name ?? sale.customerId
                 const amount = saleTotalsById.get(sale.id) ?? 0
-                const state = saleSettlementState(store, sale.id)
                 return (
                   <li key={sale.id}>
                     <Link
@@ -503,14 +413,9 @@ export default function DashboardPage() {
                           {formatDate(sale.saleDate)}
                         </p>
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-sm font-medium text-foreground tabular-nums">
-                          {formatVnd(amount)}
-                        </span>
-                        <StatusBadge tone={SETTLEMENT_TONE[state]}>
-                          {labels.settlement[state]}
-                        </StatusBadge>
-                      </div>
+                      <span className="shrink-0 text-sm font-medium text-foreground tabular-nums">
+                        {formatVnd(amount)}
+                      </span>
                     </Link>
                   </li>
                 )
@@ -519,68 +424,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* 2. Recent Dead Seafood */}
-        <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-            <h2 className="text-card-title truncate text-foreground">
-              Phiếu cua chết gần đây
-            </h2>
-            <Link
-              to="/dead-seafood"
-              className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Xem tất cả
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          {recentDeadRecords.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              Chưa có phiếu cua chết nào.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {recentDeadRecords.map((rec) => {
-                const supplierName =
-                  supplierMap.get(rec.supplierId)?.name ?? rec.supplierId
-                const seafoodName =
-                  seafoodMap.get(rec.seafoodId)?.name ?? rec.seafoodId
-                const amount = lineAmount(rec.deadQuantity, rec.unitPrice)
-                return (
-                  <li key={rec.id}>
-                    <Link
-                      to="/dead-seafood"
-                      className="flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-medium text-muted-foreground">
-                            {rec.id}
-                          </span>
-                          <span className="truncate text-sm font-medium text-foreground">
-                            {supplierName}
-                          </span>
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground tabular-nums">
-                          {seafoodName} · {formatDate(rec.recordDate)}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-0.5">
-                        <span className="text-sm font-medium text-foreground tabular-nums">
-                          {formatVnd(amount)}
-                        </span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {formatQuantity(rec.deadQuantity)}
-                        </span>
-                      </div>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* 3. Top Outstanding Customers */}
+        {/* 2. Top Outstanding Customers */}
         <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
             <h2 className="text-card-title truncate text-foreground">
@@ -623,50 +467,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* 4. Suppliers with Unallocated Dead Crab */}
-        <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card">
-          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
-            <h2 className="text-card-title truncate text-foreground">
-              Xưởng có cua chết chưa phân bổ
-            </h2>
-            <Link
-              to="/dead-seafood"
-              className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Phân bổ ngay
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          {unallocatedSuppliers.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-              Tất cả cua chết đã được phân bổ.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {unallocatedSuppliers.map(([supplierId, kg]) => {
-                const supplierName =
-                  supplierMap.get(supplierId)?.name ?? supplierId
-                return (
-                  <li key={supplierId}>
-                    <Link
-                      to={`/partners/suppliers/${supplierId}`}
-                      className="flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition-colors outline-none hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    >
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {supplierName}
-                      </span>
-                      <StatusBadge tone="warning" className="tabular-nums">
-                        {formatQuantity(kg)}
-                      </StatusBadge>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* 5. Missing General Prices Today */}
+        {/* 3. Missing General Prices Today */}
         <section className="flex min-w-0 flex-col rounded-xl border border-border bg-card lg:col-span-2">
           <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
             <h2 className="text-card-title truncate text-foreground">
