@@ -9,7 +9,8 @@ Topic: TBD
 - 004 fe-overview-catalog (FE only, mock data): /dashboard, /partners with both detail views, /seafood, /backup (import/export/restore visual only). Merged bcbb130; e2e verification not run yet.
 - 005 fe-keyboard-entry (FE only): keyboard-first data entry (`lib/entryNav.ts`) across forms and price tables. Merged ab398d7; e2e verification not run yet.
 - 006 fe-dead-seafood-tree (FE only): /dead-seafood reworked as a tree view (`DeadTree.tsx`, `deadTree.ts`). Merged 5018e75; e2e verification not run yet.
-- 007 fe-remove-allocation (FE only): allocation, CC dead records and related badges removed (customer feedback 2); dead-seafood page is the tree built straight from sold items with dead qty. Merged 6651829; e2e not run. Next: 008.
+- 007 fe-remove-allocation (FE only): allocation, CC dead records and related badges removed (customer feedback 2); dead-seafood page is the tree built straight from sold items with dead qty. Merged 6651829; e2e not run.
+- 008 fe-statement-no-overlap (FE only): statements of the same partner may not overlap in period; dead-seafood tree adjusted. Merged 536b533; e2e not run.
 
 ## In progress
 -
