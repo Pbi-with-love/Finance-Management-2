@@ -270,9 +270,9 @@ export default function DeadSeafoodPage() {
               {statementPreview ? (
                 <>
                   <p className="tabular-nums">
-                    Số dòng:{' '}
+                    Số loại:{' '}
                     <span className="font-medium text-foreground">
-                      {statementPreview.lines.length}
+                      {new Set(statementPreview.lines.map((l) => l.seafoodName)).size}
                     </span>
                   </p>
                   <p className="tabular-nums">
