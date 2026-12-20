@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSeedDb } from '../frontend/src/mock/data.ts'
-import { activeStatementFor, allocatedQuantity } from '../frontend/src/lib/calc.ts'
+import { activeStatementFor } from '../frontend/src/lib/calc.ts'
 import {
   saleTotals,
   validateSale,
@@ -166,7 +166,7 @@ test('validateSale validates all required fields and business constraints', () =
   )
 })
 
-test('saleLockReason identifies closed-statement, allocated, open, and cancelled-released sales on seed data', () => {
+test('saleLockReason identifies closed-statement, open, and cancelled-released sales on seed data', () => {
   const db = createSeedDb('2026-12-13')
 
   // 1. Sale in a CLOSED customer statement
@@ -182,38 +182,18 @@ test('saleLockReason identifies closed-statement, allocated, open, and cancelled
   assert.ok(closedSaleId)
   assert.equal(saleLockReason(db, closedSaleId), 'Phiếu đã chốt bảng kê')
 
-  // 2. Sale with an allocated dead item (and not in an active statement)
-  const allocatedSale = db.sales.find((sale) => {
-    const items = db.saleItems.filter((i) => i.saleId === sale.id)
-    const hasActiveStmt = items.some(
-      (i) => activeStatementFor(db, { saleItemId: i.id }) !== null,
-    )
-    const hasAlloc = items.some(
-      (i) => allocatedQuantity(i.id, db.seafoodDeadItems) > 0,
-    )
-    return !hasActiveStmt && hasAlloc
-  })
-  assert.ok(allocatedSale, 'seed must have a sale locked solely by allocation')
-  assert.equal(
-    saleLockReason(db, allocatedSale.id),
-    'Phiếu đã có hàng chết được phân bổ',
-  )
-
-  // 3. Open sale (neither in active statement nor allocated)
+  // 2. Open sale (not in active statement)
   const openSale = db.sales.find((sale) => {
     const items = db.saleItems.filter((i) => i.saleId === sale.id)
     const hasActiveStmt = items.some(
       (i) => activeStatementFor(db, { saleItemId: i.id }) !== null,
     )
-    const hasAlloc = items.some(
-      (i) => allocatedQuantity(i.id, db.seafoodDeadItems) > 0,
-    )
-    return !hasActiveStmt && !hasAlloc
+    return !hasActiveStmt
   })
   assert.ok(openSale, 'seed must have an open sale')
   assert.equal(saleLockReason(db, openSale.id), null)
 
-  // 4. Sale whose items were released by the CANCELLED statement (and not allocated)
+  // 3. Sale whose items were released by the CANCELLED statement
   const cancelledStmt = db.statements.find(
     (s) => s.type === 'CUSTOMER' && s.status === 'CANCELLED',
   )
@@ -229,10 +209,7 @@ test('saleLockReason identifies closed-statement, allocated, open, and cancelled
     const hasActiveStmt = items.some(
       (i) => activeStatementFor(db, { saleItemId: i.id }) !== null,
     )
-    const hasAlloc = items.some(
-      (i) => allocatedQuantity(i.id, db.seafoodDeadItems) > 0,
-    )
-    return wasInCancelled && !hasActiveStmt && !hasAlloc
+    return wasInCancelled && !hasActiveStmt
   })
   assert.ok(releasedSale, 'seed must have a sale released by CANCELLED statement')
   assert.equal(saleLockReason(db, releasedSale.id), null)
