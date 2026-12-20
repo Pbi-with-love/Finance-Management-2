@@ -76,7 +76,6 @@ const PREVIEW_ENTITIES: readonly PreviewEntityRow[] = [
   { entity: 'Hải sản', added: 3, duplicate: 1, invalid: 0 },
   { entity: 'Bảng giá', added: 18, duplicate: 4, invalid: 1 },
   { entity: 'Phiếu khách', added: 12, duplicate: 3, invalid: 1 },
-  { entity: 'Phiếu cua chết', added: 5, duplicate: 1, invalid: 0 },
   { entity: 'Bảng kê', added: 3, duplicate: 1, invalid: 0 },
 ]
 
@@ -803,7 +802,7 @@ export default function BackupPage() {
                 <AlertTitle>Cấu trúc tệp hợp lệ</AlertTitle>
                 <AlertDescription className="text-foreground/80">
                   Tệp <span className="font-medium">{selectedFileName}</span> đã
-                  vượt qua bước kiểm tra cấu trúc cho cả 7 nhóm dữ liệu. Nhấn
+                  vượt qua bước kiểm tra cấu trúc cho cả 6 nhóm dữ liệu. Nhấn
                   &quot;Tiếp tục&quot; để xem trước chi tiết.
                 </AlertDescription>
               </Alert>
@@ -1057,7 +1056,7 @@ export default function BackupPage() {
                   {TOTAL_IMPORT_ADDED}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Trên tổng số 7 nhóm dữ liệu
+                  Trên tổng số 6 nhóm dữ liệu
                 </p>
               </div>
 
@@ -1159,8 +1158,8 @@ export default function BackupPage() {
               <span className="font-medium text-foreground">
                 ghi đè toàn bộ dữ liệu nghiệp vụ hiện tại
               </span>{' '}
-              (khách hàng, xưởng, hải sản, bảng giá, phiếu khách, phiếu cua chết
-              và bảng kê). Hãy tạo bản sao lưu trước khi thực hiện.
+              (khách hàng, xưởng, hải sản, bảng giá, phiếu khách và bảng kê).
+              Hãy tạo bản sao lưu trước khi thực hiện.
             </p>
           </div>
 

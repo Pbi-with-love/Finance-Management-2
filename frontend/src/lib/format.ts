@@ -1,8 +1,6 @@
 import type {
-  AllocationState,
   PriceSource,
   SeafoodCategory,
-  SettlementState,
   StatementStatus,
   StatementType,
 } from '../mock/types.ts'
@@ -122,10 +120,7 @@ export const labels: {
   category: Record<SeafoodCategory, string>
   statementStatus: Record<StatementStatus, string>
   statementType: Record<StatementType, string>
-  allocation: Record<AllocationState, string>
-  settlement: Record<SettlementState, string>
   priceSource: Record<PriceSource, string>
-  manualDeadRecord: string
 } = {
   category: {
     CRAB: 'Cua',
@@ -141,21 +136,9 @@ export const labels: {
     CUSTOMER: 'Khách hàng',
     SUPPLIER: 'Xưởng',
   },
-  allocation: {
-    NONE: 'Không có hàng chết',
-    UNRECORDED: 'Chưa phân bổ',
-    PARTIAL: 'Phân bổ một phần',
-    FULL: 'Đã phân bổ đủ',
-  },
-  settlement: {
-    OPEN: 'Chưa chốt',
-    CLOSED: 'Đã chốt',
-    SETTLED: 'Đã thanh toán',
-  },
   priceSource: {
     CUSTOMER: 'Giá riêng khách',
     GENERAL: 'Giá chung',
     MANUAL: 'Nhập tay',
   },
-  manualDeadRecord: 'Thủ công (không liên kết)',
 }

@@ -8,8 +8,6 @@ import type {
   Sale,
   SaleItem,
   Seafood,
-  SeafoodDead,
-  SeafoodDeadItem,
   Statement,
   StatementItem,
   Supplier,
@@ -225,173 +223,68 @@ export function createSeedDb(today: string): Db {
     }
   }
 
-  // Construct 7 deterministic dead seafood records from existing saleItems with deadQuantity > 0
-  // Track remaining dead grams per saleItem to guarantee zero over-allocation
-  const remainingGrams = new Map<string, number>()
+  // Extra sale PK0043 on the latest dead-item day with a different active customer
+  const saleById = new Map(sales.map((s) => [s.id, s]))
+  let sourceItem: SaleItem | null = null
+  let sourceSale: Sale | null = null
   for (const item of saleItems) {
-    if (item.deadQuantity > 0) {
-      remainingGrams.set(item.id, Math.round(item.deadQuantity * 1000))
+    if (item.deadQuantity <= 0) continue
+    const sale = saleById.get(item.saleId)
+    if (!sale) continue
+    if (
+      !sourceItem ||
+      !sourceSale ||
+      sale.saleDate > sourceSale.saleDate ||
+      (sale.saleDate === sourceSale.saleDate && item.id > sourceItem.id)
+    ) {
+      sourceItem = item
+      sourceSale = sale
     }
   }
-
-  const seafoodDead: SeafoodDead[] = []
-  const seafoodDeadItems: SeafoodDeadItem[] = []
-  const saleDateById = new Map(sales.map((s) => [s.id, s.saleDate]))
-
-  // Helper to group eligible saleItems by supplier+seafood
-  const itemsWithDead = saleItems.filter((item) => item.deadQuantity > 0)
-
-  const addLinkedDeadRecord = (
-    targets: Array<{ item: SaleItem; grams: number }>,
-    recordDate: string,
-    unitPrice: number,
-    note: string | null,
-  ) => {
-    const id = `CC${pad4(seafoodDead.length + 1)}`
-    const totalGrams = targets.reduce((sum, t) => sum + t.grams, 0)
-    const supplierId = targets[0].item.supplierId
-    const seafoodId = targets[0].item.seafoodId
-    const ts = `${recordDate}T14:00:00Z`
-
-    seafoodDead.push({
-      id,
-      supplierId,
-      seafoodId,
-      recordDate,
-      deadQuantity: totalGrams / 1000,
-      unitPrice,
-      note,
-      createdAt: ts,
-      updatedAt: ts,
-    })
-
-    targets.forEach((t, idx) => {
-      remainingGrams.set(
-        t.item.id,
-        (remainingGrams.get(t.item.id) ?? 0) - t.grams,
-      )
-      seafoodDeadItems.push({
-        id: `${id}-${idx + 1}`,
-        seafoodDeadId: id,
-        saleItemId: t.item.id,
-        allocatedQuantity: t.grams / 1000,
-        createdAt: ts,
+  if (sourceItem && sourceSale) {
+    const altCustomer = activeCustomers
+      .slice()
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .find((c) => c.id !== sourceSale.customerId)
+    if (altCustomer) {
+      const extraSaleId = 'PK0043'
+      const extraTimestamp = `${sourceSale.saleDate}T16:30:00Z`
+      sales.push({
+        id: extraSaleId,
+        customerId: altCustomer.id,
+        saleDate: sourceSale.saleDate,
+        note: null,
+        createdAt: extraTimestamp,
+        updatedAt: extraTimestamp,
       })
-    })
-  }
-
-  // Pick early XU001 items for CC0001 (so SUPPLIER statement on XU001 has records)
-  const earlyXu001Dead = itemsWithDead.filter(
-    (it) =>
-      it.supplierId === 'XU001' &&
-      (saleDateById.get(it.saleId) ?? '') <= addDays(today, -15),
-  )
-  if (earlyXu001Dead.length > 0) {
-    const first = earlyXu001Dead[0]
-    const samePair = earlyXu001Dead.filter(
-      (it) => it.seafoodId === first.seafoodId,
-    )
-    const pick = samePair.slice(0, 2).map((item) => ({
-      item,
-      grams: remainingGrams.get(item.id) ?? 0,
-    }))
-    const latestSaleDate = pick.reduce((max, p) => {
-      const d = saleDateById.get(p.item.saleId) ?? today
-      return d > max ? d : max
-    }, addDays(today, -44))
-    addLinkedDeadRecord(
-      pick,
-      latestSaleDate,
-      195000,
-      'Đối soát cua chết lô giao sớm',
-    )
-  }
-
-  // CC0002: another early XU001 record (different seafood if possible)
-  const remainingEarlyXu001 = earlyXu001Dead.filter(
-    (it) => (remainingGrams.get(it.id) ?? 0) > 0,
-  )
-  if (remainingEarlyXu001.length > 0) {
-    const item = remainingEarlyXu001[0]
-    const d = saleDateById.get(item.saleId) ?? addDays(today, -20)
-    addLinkedDeadRecord(
-      [{ item, grams: remainingGrams.get(item.id) ?? 0 }],
-      d,
-      180000,
-      null,
-    )
-  }
-
-  // CC0003: partial allocation on an item (allocates half of its dead grams)
-  const partialCandidate = itemsWithDead.find(
-    (it) => (remainingGrams.get(it.id) ?? 0) >= 500,
-  )
-  if (partialCandidate) {
-    const avail = remainingGrams.get(partialCandidate.id) ?? 0
-    const halfGrams = Math.floor(avail / 2)
-    const d = saleDateById.get(partialCandidate.saleId) ?? addDays(today, -10)
-    addLinkedDeadRecord(
-      [{ item: partialCandidate, grams: halfGrams }],
-      d,
-      175000,
-      'Phân bổ một phần chờ đối chiếu thêm',
-    )
-  }
-
-  // CC0004 & CC0005: full allocations on items from other suppliers (XU002, XU003)
-  for (const supId of ['XU002', 'XU003']) {
-    const cand = itemsWithDead.find(
-      (it) =>
-        it.supplierId === supId &&
-        (remainingGrams.get(it.id) ?? 0) > 0 &&
-        it !== partialCandidate,
-    )
-    if (cand) {
-      const d = saleDateById.get(cand.saleId) ?? addDays(today, -8)
-      addLinkedDeadRecord(
-        [{ item: cand, grams: remainingGrams.get(cand.id) ?? 0 }],
-        d,
-        185000,
-        null,
-      )
+      const foundPrice = findDailyPrice(dailyPrices, {
+        seafoodId: sourceItem.seafoodId,
+        customerId: altCustomer.id,
+        date: sourceSale.saleDate,
+      })
+      const baseIndex = seafood.findIndex((x) => x.id === sourceItem.seafoodId)
+      const unitPrice =
+        foundPrice?.unitPrice ?? seafoodSeeds[baseIndex].basePrice
+      saleItems.push({
+        id: `${extraSaleId}-1`,
+        saleId: extraSaleId,
+        supplierId: sourceItem.supplierId,
+        seafoodId: sourceItem.seafoodId,
+        soldQuantity: 3,
+        deadQuantity: 0.5,
+        unitPrice,
+        createdAt: extraTimestamp,
+        updatedAt: extraTimestamp,
+      })
     }
-  }
-
-  // CC0006: manual unlinked dead record (0 seafoodDeadItems)
-  const manualDate = addDays(today, -5)
-  seafoodDead.push({
-    id: `CC${pad4(seafoodDead.length + 1)}`,
-    supplierId: 'XU002',
-    seafoodId: 'HS001',
-    recordDate: manualDate,
-    deadQuantity: 1.75,
-    unitPrice: 210000,
-    note: 'Hàng chết tại kho xưởng chưa gắn phiếu khách',
-    createdAt: `${manualDate}T15:00:00Z`,
-    updatedAt: `${manualDate}T15:00:00Z`,
-  })
-
-  // CC0007: recent linked record from last 10 days (for XU001)
-  const recentCandidate = itemsWithDead.find(
-    (it) =>
-      it.supplierId === 'XU001' &&
-      (remainingGrams.get(it.id) ?? 0) > 0 &&
-      (saleDateById.get(it.saleId) ?? '') >= addDays(today, -12) &&
-      it !== partialCandidate,
-  )
-  if (recentCandidate) {
-    const d = saleDateById.get(recentCandidate.saleId) ?? addDays(today, -3)
-    addLinkedDeadRecord(
-      [{ item: recentCandidate, grams: remainingGrams.get(recentCandidate.id) ?? 0 }],
-      d,
-      190000,
-      'Xác nhận hàng chết cuối tuần',
-    )
   }
 
   // Build statements using buildStatementLines so totals and snapshots match exactly
   const statements: Statement[] = []
   const statementItems: StatementItem[] = []
+  const basePrices: Record<string, number> = Object.fromEntries(
+    seafood.map((sf, idx) => [sf.id, seafoodSeeds[idx].basePrice]),
+  )
 
   const pushStatement = (params: {
     type: Statement['type']
@@ -402,12 +295,12 @@ export function createSeedDb(today: string): Db {
     closedDate: string
     settledDate: string | null
     releasedDate: string | null
+    prices?: Record<string, number>
   }) => {
     const draft = buildStatementLines(
       {
         sales,
         saleItems,
-        seafoodDead,
         seafood,
         statements,
         statementItems,
@@ -417,6 +310,7 @@ export function createSeedDb(today: string): Db {
         partyId: params.partyId,
         startDate: params.startDate,
         endDate: params.endDate,
+        prices: params.prices,
       },
     )
     if (draft.lines.length === 0) return
@@ -452,7 +346,6 @@ export function createSeedDb(today: string): Db {
         id: `${stmtId}-${idx + 1}`,
         statementId: stmtId,
         saleItemId: line.saleItemId,
-        seafoodDeadId: line.seafoodDeadId,
         transactionDate: line.transactionDate,
         seafoodName: line.seafoodName,
         quantity: line.quantity,
@@ -498,6 +391,7 @@ export function createSeedDb(today: string): Db {
     closedDate: addDays(today, -13),
     settledDate: null,
     releasedDate: null,
+    prices: basePrices,
   })
 
   // BK0004: Customer CANCELLED (KH003) - items released
@@ -546,8 +440,6 @@ export function createSeedDb(today: string): Db {
     dailyPrices,
     sales,
     saleItems,
-    seafoodDead,
-    seafoodDeadItems,
     statements,
     statementItems,
     backups,

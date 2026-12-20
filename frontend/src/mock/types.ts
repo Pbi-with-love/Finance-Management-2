@@ -3,8 +3,6 @@ export type SeafoodCategory = 'CRAB' | 'SHRIMP' | 'OTHER'
 export type StatementType = 'CUSTOMER' | 'SUPPLIER'
 export type StatementStatus = 'CLOSED' | 'SETTLED' | 'CANCELLED'
 
-export type AllocationState = 'NONE' | 'UNRECORDED' | 'PARTIAL' | 'FULL'
-export type SettlementState = 'OPEN' | 'CLOSED' | 'SETTLED'
 export type PriceSource = 'CUSTOMER' | 'GENERAL' | 'MANUAL'
 export type BackupKind = 'MANUAL' | 'AUTO'
 
@@ -62,26 +60,6 @@ export interface SaleItem {
   updatedAt: string
 }
 
-export interface SeafoodDead {
-  id: string
-  supplierId: string
-  seafoodId: string
-  recordDate: string
-  deadQuantity: number
-  unitPrice: number
-  note: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface SeafoodDeadItem {
-  id: string
-  seafoodDeadId: string
-  saleItemId: string
-  allocatedQuantity: number
-  createdAt: string
-}
-
 export interface Statement {
   id: string
   type: StatementType
@@ -102,7 +80,6 @@ export interface StatementItem {
   id: string
   statementId: string
   saleItemId: string | null
-  seafoodDeadId: string | null
   transactionDate: string
   seafoodName: string
   quantity: number
@@ -126,8 +103,6 @@ export interface Db {
   dailyPrices: DailyPrice[]
   sales: Sale[]
   saleItems: SaleItem[]
-  seafoodDead: SeafoodDead[]
-  seafoodDeadItems: SeafoodDeadItem[]
   statements: Statement[]
   statementItems: StatementItem[]
   backups: BackupRecord[]

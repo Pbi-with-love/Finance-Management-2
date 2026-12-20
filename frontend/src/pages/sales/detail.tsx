@@ -8,12 +8,9 @@ import {
 } from 'react-router'
 import {
   ArrowLeft,
-  CheckCircle2,
-  Clock,
   Lock,
   Pencil,
   Trash2,
-  type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -27,17 +24,12 @@ import {
 } from '@/components/shared/FinancialSummary'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
-import {
-  StatusBadge,
-  type StatusBadgeTone,
-} from '@/components/shared/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   findDailyPrice,
   lineAmount,
   netQuantity,
-  saleSettlementState,
 } from '@/lib/calc'
 import {
   formatDate,
@@ -48,7 +40,7 @@ import {
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useDemoState, useStore, type SaleInput } from '@/mock/store'
-import type { SaleItem, SettlementState } from '@/mock/types'
+import type { SaleItem } from '@/mock/types'
 import { createEmptySaleDraftItem, SaleForm } from './SaleForm'
 import { saleLockReason, saleTotals } from './saleLogic'
 
@@ -60,18 +52,6 @@ interface DetailItemRow {
   supplierName: string
   net: number
   amount: number
-}
-
-const SETTLEMENT_TONE: Record<SettlementState, StatusBadgeTone> = {
-  OPEN: 'warning',
-  CLOSED: 'info',
-  SETTLED: 'success',
-}
-
-const SETTLEMENT_ICON: Record<SettlementState, LucideIcon> = {
-  OPEN: Clock,
-  CLOSED: Lock,
-  SETTLED: CheckCircle2,
 }
 
 export default function SaleDetailPage() {
@@ -168,11 +148,6 @@ export default function SaleDetailPage() {
   }, [items, seafoodMap, supplierMap])
 
   const totals = React.useMemo(() => saleTotals(items), [items])
-
-  const settlementState = React.useMemo(
-    () => (sale ? saleSettlementState(store, sale.id) : 'OPEN'),
-    [store, sale],
-  )
 
   const editInitialValue = React.useMemo(() => {
     if (!sale) return undefined
@@ -464,36 +439,28 @@ export default function SaleDetailPage() {
         title={`Phiếu ${sale.id}`}
         description={`${customer?.name ?? sale.customerId} • ${formatDateLong(sale.saleDate)}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge
-              tone={SETTLEMENT_TONE[settlementState]}
-              icon={SETTLEMENT_ICON[settlementState]}
-            >
-              {labels.settlement[settlementState]}
-            </StatusBadge>
-            {!lockReason ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsEditing(true)}
-                  className="cursor-pointer"
-                >
-                  <Pencil className="size-4" />
-                  <span>Sửa</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={() => setDeleteOpen(true)}
-                  className="cursor-pointer"
-                >
-                  <Trash2 className="size-4" />
-                  <span>Xóa</span>
-                </Button>
-              </>
-            ) : null}
-          </div>
+          !lockReason ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditing(true)}
+                className="cursor-pointer"
+              >
+                <Pencil className="size-4" />
+                <span>Sửa</span>
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => setDeleteOpen(true)}
+                className="cursor-pointer"
+              >
+                <Trash2 className="size-4" />
+                <span>Xóa</span>
+              </Button>
+            </div>
+          ) : undefined
         }
       />
 

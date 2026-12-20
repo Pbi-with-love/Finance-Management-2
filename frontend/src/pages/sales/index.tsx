@@ -1,15 +1,11 @@
 import * as React from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  CheckCircle2,
-  Clock,
   Eye,
-  Lock,
   Pencil,
   Plus,
   RotateCcw,
   Trash2,
-  type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CustomerCombobox } from '@/components/shared/CustomerCombobox'
@@ -27,30 +23,18 @@ import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SeafoodCombobox } from '@/components/shared/SeafoodCombobox'
 import { SearchInput } from '@/components/shared/SearchInput'
-import {
-  StatusBadge,
-  type StatusBadgeTone,
-} from '@/components/shared/StatusBadge'
 import { SupplierCombobox } from '@/components/shared/SupplierCombobox'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { saleSettlementState } from '@/lib/calc'
-import { formatDate, formatQuantity, formatVnd, labels } from '@/lib/format'
+import { formatDate, formatQuantity, formatVnd } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useDemoState, useStore } from '@/mock/store'
-import type { Sale, SaleItem, SettlementState } from '@/mock/types'
+import type { Sale, SaleItem } from '@/mock/types'
 import { saleLockReason, saleTotals, type SaleTotalsResult } from './saleLogic'
 
 interface SaleListRow {
@@ -58,20 +42,7 @@ interface SaleListRow {
   customerName: string
   items: SaleItem[]
   totals: SaleTotalsResult
-  settlement: SettlementState
   lockReason: string | null
-}
-
-const SETTLEMENT_TONE: Record<SettlementState, StatusBadgeTone> = {
-  OPEN: 'warning',
-  CLOSED: 'info',
-  SETTLED: 'success',
-}
-
-const SETTLEMENT_ICON: Record<SettlementState, LucideIcon> = {
-  OPEN: Clock,
-  CLOSED: Lock,
-  SETTLED: CheckCircle2,
 }
 
 export default function SalesPage() {
@@ -83,9 +54,6 @@ export default function SalesPage() {
   const [supplierId, setSupplierId] = React.useState<string | null>(null)
   const [seafoodId, setSeafoodId] = React.useState<string | null>(null)
   const [dateRange, setDateRange] = React.useState<DateRangeValue | null>(null)
-  const [settlementFilter, setSettlementFilter] = React.useState<
-    'all' | SettlementState
-  >('all')
   const [search, setSearch] = React.useState('')
   const [deleteTarget, setDeleteTarget] = React.useState<Sale | null>(null)
 
@@ -114,14 +82,12 @@ export default function SalesPage() {
         const customerName =
           customerMap.get(sale.customerId)?.name ?? sale.customerId
         const totals = saleTotals(items)
-        const settlement = saleSettlementState(store, sale.id)
         const lockReason = saleLockReason(store, sale.id)
         return {
           sale,
           customerName,
           items,
           totals,
-          settlement,
           lockReason,
         }
       })
@@ -148,9 +114,6 @@ export default function SalesPage() {
       ) {
         return false
       }
-      if (settlementFilter !== 'all' && row.settlement !== settlementFilter) {
-        return false
-      }
       if (normQuery) {
         const matchesId = normalizeVietnamese(row.sale.id).includes(normQuery)
         const matchesCustomer = normalizeVietnamese(row.customerName).includes(
@@ -166,7 +129,6 @@ export default function SalesPage() {
     supplierId,
     seafoodId,
     dateRange,
-    settlementFilter,
     search,
   ])
 
@@ -175,7 +137,6 @@ export default function SalesPage() {
     setSupplierId(null)
     setSeafoodId(null)
     setDateRange(null)
-    setSettlementFilter('all')
     setSearch('')
   }
 
@@ -346,18 +307,6 @@ export default function SalesPage() {
       ),
     },
     {
-      key: 'settlement',
-      header: 'Trạng thái',
-      cell: (row) => (
-        <StatusBadge
-          tone={SETTLEMENT_TONE[row.settlement]}
-          icon={SETTLEMENT_ICON[row.settlement]}
-        >
-          {labels.settlement[row.settlement]}
-        </StatusBadge>
-      ),
-    },
-    {
       key: 'actions',
       header: 'Thao tác',
       align: 'right',
@@ -434,30 +383,6 @@ export default function SalesPage() {
                 presets
               />
 
-              <Select
-                value={settlementFilter}
-                onValueChange={(v) =>
-                  setSettlementFilter(v as 'all' | SettlementState)
-                }
-              >
-                <SelectTrigger
-                  aria-label="Lọc trạng thái chốt"
-                  className="w-full cursor-pointer bg-card sm:w-44"
-                >
-                  <SelectValue placeholder="Trạng thái" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả trạng thái</SelectItem>
-                  <SelectItem value="OPEN">{labels.settlement.OPEN}</SelectItem>
-                  <SelectItem value="CLOSED">
-                    {labels.settlement.CLOSED}
-                  </SelectItem>
-                  <SelectItem value="SETTLED">
-                    {labels.settlement.SETTLED}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-
               <SearchInput
                 value={search}
                 onChange={setSearch}
@@ -490,29 +415,21 @@ export default function SalesPage() {
               }
               mobileCard={(row) => (
                 <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          to={`/sales/${row.sale.id}`}
-                          className="font-semibold text-primary hover:underline tabular-nums"
-                        >
-                          {row.sale.id}
-                        </Link>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {formatDate(row.sale.saleDate)}
-                        </span>
-                      </div>
-                      <p className="truncate text-sm font-medium text-foreground">
-                        {row.customerName}
-                      </p>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to={`/sales/${row.sale.id}`}
+                        className="font-semibold text-primary hover:underline tabular-nums"
+                      >
+                        {row.sale.id}
+                      </Link>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {formatDate(row.sale.saleDate)}
+                      </span>
                     </div>
-                    <StatusBadge
-                      tone={SETTLEMENT_TONE[row.settlement]}
-                      icon={SETTLEMENT_ICON[row.settlement]}
-                    >
-                      {labels.settlement[row.settlement]}
-                    </StatusBadge>
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {row.customerName}
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">

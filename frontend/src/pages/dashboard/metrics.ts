@@ -1,16 +1,10 @@
 import {
-  allocatedQuantity,
   findDailyPrice,
   lineAmount,
   netQuantity,
 } from '../../lib/calc.ts'
 import { addDays } from '../../lib/format.ts'
-import type {
-  Db,
-  SaleItem,
-  Seafood,
-  SeafoodDeadItem,
-} from '../../mock/types.ts'
+import type { Db, Seafood } from '../../mock/types.ts'
 
 export interface DateRange {
   from: string
@@ -73,64 +67,6 @@ export function dailyNetSales(
   return series
 }
 
-export function deadCompensation(
-  db: Pick<Db, 'seafoodDead'>,
-  range: DateRange,
-): number {
-  let total = 0
-  for (const rec of db.seafoodDead) {
-    if (!inDateRange(rec.recordDate, range)) continue
-    total += lineAmount(rec.deadQuantity, rec.unitPrice)
-  }
-  return total
-}
-
-export function unallocated(
-  saleItem: Pick<SaleItem, 'id' | 'deadQuantity'>,
-  seafoodDeadItems: SeafoodDeadItem[],
-): number {
-  return Math.max(
-    0,
-    netQuantity(
-      saleItem.deadQuantity,
-      allocatedQuantity(saleItem.id, seafoodDeadItems),
-    ),
-  )
-}
-
-export function unallocatedBySupplier(
-  db: Pick<Db, 'saleItems' | 'seafoodDeadItems'>,
-): Map<string, number> {
-  const gramsBySupplier = new Map<string, number>()
-  for (const item of db.saleItems) {
-    const rem = unallocated(item, db.seafoodDeadItems)
-    const grams = Math.round(rem * 1000)
-    if (grams <= 0) continue
-    gramsBySupplier.set(
-      item.supplierId,
-      (gramsBySupplier.get(item.supplierId) ?? 0) + grams,
-    )
-  }
-
-  const result = new Map<string, number>()
-  for (const [supplierId, grams] of gramsBySupplier) {
-    if (grams > 0) {
-      result.set(supplierId, grams / 1000)
-    }
-  }
-  return result
-}
-
-export function totalUnallocated(
-  db: Pick<Db, 'saleItems' | 'seafoodDeadItems'>,
-): number {
-  let totalGrams = 0
-  for (const kg of unallocatedBySupplier(db).values()) {
-    totalGrams += Math.round(kg * 1000)
-  }
-  return totalGrams / 1000
-}
-
 export function outstandingByCustomer(
   db: Pick<Db, 'statements'>,
 ): Map<string, number> {
@@ -185,29 +121,24 @@ export function customerStats(
 }
 
 export function supplierStats(
-  db: Pick<Db, 'sales' | 'saleItems' | 'seafoodDead' | 'seafoodDeadItems'>,
+  db: Pick<Db, 'sales' | 'saleItems'>,
   supplierId: string,
-): { customersServed: number; deadRecorded: number; unallocated: number } {
+): { customersServed: number; deadRecorded: number } {
   const customerBySaleId = new Map(db.sales.map((s) => [s.id, s.customerId]))
   const customers = new Set<string>()
+  let deadGrams = 0
   for (const item of db.saleItems) {
     if (item.supplierId !== supplierId) continue
     const customerId = customerBySaleId.get(item.saleId)
     if (customerId !== undefined) {
       customers.add(customerId)
     }
-  }
-
-  let deadGrams = 0
-  for (const rec of db.seafoodDead) {
-    if (rec.supplierId !== supplierId) continue
-    deadGrams += Math.round(rec.deadQuantity * 1000)
+    deadGrams += Math.round(item.deadQuantity * 1000)
   }
 
   return {
     customersServed: customers.size,
     deadRecorded: deadGrams / 1000,
-    unallocated: unallocatedBySupplier(db).get(supplierId) ?? 0,
   }
 }
 

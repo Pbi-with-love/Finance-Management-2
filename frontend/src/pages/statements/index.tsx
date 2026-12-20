@@ -1,10 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import {
-  AlertTriangle,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Eye,
   FileCheck2,
   Lock,
@@ -28,15 +25,7 @@ import {
   StatusBadge,
   type StatusBadgeTone,
 } from '@/components/shared/StatusBadge'
-import { SupplierCombobox } from '@/components/shared/SupplierCombobox'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -52,11 +41,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { buildStatementLines, type DraftStatementLine } from '@/lib/calc'
 import {
   formatDate,
-  formatQuantity,
   formatVnd,
   labels,
   todayBusinessDate,
@@ -68,7 +55,6 @@ import type {
   StatementType,
 } from '@/mock/types'
 import { StatementPreview } from './StatementPreview'
-import { lateLines, unallocatedKg } from './statement'
 
 function defaultMonthRange(): DateRangeValue {
   const today = todayBusinessDate()
@@ -97,16 +83,12 @@ export default function StatementsPage() {
 
   const [activeTab, setActiveTab] = useState<'create' | 'history'>('create')
 
-  // Tab 1: Create statement state
-  const [statementType, setStatementType] = useState<StatementType>('CUSTOMER')
+  // Tab 1: Create statement state (customer only)
   const [partyId, setPartyId] = useState<string | null>(null)
   const [range, setRange] = useState<DateRangeValue | null>(() =>
     defaultMonthRange(),
   )
   const [previewActive, setPreviewActive] = useState(false)
-  const [includeLate, setIncludeLate] = useState(false)
-  const [lateOpen, setLateOpen] = useState(false)
-  const [lateConfirmOpen, setLateConfirmOpen] = useState(false)
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
 
   // Tab 2: Statement history state
@@ -122,77 +104,23 @@ export default function StatementsPage() {
     () => new Map(store.customers.map((c) => [c.id, c])),
     [store.customers],
   )
-  const supplierMap = useMemo(
-    () => new Map(store.suppliers.map((s) => [s.id, s])),
-    [store.suppliers],
-  )
-  const saleMap = useMemo(
-    () => new Map(store.sales.map((s) => [s.id, s])),
-    [store.sales],
-  )
-  const saleItemMap = useMemo(
-    () => new Map(store.saleItems.map((i) => [i.id, i])),
-    [store.saleItems],
-  )
 
   const partyName = useMemo(() => {
     if (!partyId) return ''
-    if (statementType === 'CUSTOMER') {
-      return customerMap.get(partyId)?.name ?? ''
-    }
-    return supplierMap.get(partyId)?.name ?? ''
-  }, [customerMap, partyId, statementType, supplierMap])
+    return customerMap.get(partyId)?.name ?? ''
+  }, [customerMap, partyId])
 
-  const late = useMemo(() => {
+  const preview = useMemo(() => {
     if (!previewActive || !partyId || !range) {
       return { lines: [] as DraftStatementLine[], total: 0 }
     }
-    return lateLines(store, {
-      type: statementType,
+    return buildStatementLines(store, {
+      type: 'CUSTOMER',
       partyId,
       startDate: range.from,
-    })
-  }, [partyId, previewActive, range, statementType, store])
-
-  const earliestLateDate = useMemo(() => {
-    if (!range || late.lines.length === 0) return range?.from ?? ''
-    return late.lines.reduce(
-      (min, l) => (l.transactionDate < min ? l.transactionDate : min),
-      late.lines[0].transactionDate,
-    )
-  }, [late.lines, range])
-
-  const effectiveStartDate = useMemo(() => {
-    if (!range) return ''
-    if (includeLate && late.lines.length > 0) {
-      return earliestLateDate
-    }
-    return range.from
-  }, [earliestLateDate, includeLate, late.lines.length, range])
-
-  const preview = useMemo(() => {
-    if (!previewActive || !partyId || !range || !effectiveStartDate) {
-      return { lines: [] as DraftStatementLine[], total: 0 }
-    }
-    return buildStatementLines(store, {
-      type: statementType,
-      partyId,
-      startDate: effectiveStartDate,
       endDate: range.to,
     })
-  }, [effectiveStartDate, partyId, previewActive, range, statementType, store])
-
-  const supplierUnallocated = useMemo(() => {
-    if (
-      statementType !== 'SUPPLIER' ||
-      !partyId ||
-      !range ||
-      !effectiveStartDate
-    ) {
-      return 0
-    }
-    return unallocatedKg(store, partyId, effectiveStartDate, range.to)
-  }, [effectiveStartDate, partyId, range, statementType, store])
+  }, [partyId, previewActive, range, store])
 
   const filteredStatements = useMemo(() => {
     return store.statements
@@ -216,113 +144,28 @@ export default function StatementsPage() {
     )
   }, [detailStatement, store.statementItems])
 
-  const renderSupplierTrace = (line: DraftStatementLine) => {
-    if (!line.seafoodDeadId) return null
-    const linked = store.seafoodDeadItems.filter(
-      (di) => di.seafoodDeadId === line.seafoodDeadId,
-    )
-    if (linked.length === 0) {
-      return (
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone="neutral">{labels.manualDeadRecord}</StatusBadge>
-          <span className="text-xs text-muted-foreground">
-            Phiếu {line.seafoodDeadId} chưa gắn đơn khách
-          </span>
-        </div>
-      )
-    }
-
-    return (
-      <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground">
-          Đơn khách liên kết ({line.seafoodDeadId}):
-        </p>
-        <ul className="space-y-1">
-          {linked.map((di) => {
-            const saleItem = saleItemMap.get(di.saleItemId)
-            const sale = saleItem ? saleMap.get(saleItem.saleId) : undefined
-            const customer = sale ? customerMap.get(sale.customerId) : undefined
-            return (
-              <li
-                key={di.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-card px-2.5 py-1.5 text-xs"
-              >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-medium text-foreground">
-                    {customer?.name ?? sale?.customerId ?? 'Khách lẻ'}
-                  </span>
-                  {sale ? (
-                    <Link
-                      to={`/sales/${sale.id}`}
-                      className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {sale.id}
-                    </Link>
-                  ) : null}
-                  {sale ? (
-                    <span className="text-muted-foreground tabular-nums">
-                      ({formatDate(sale.saleDate)})
-                    </span>
-                  ) : null}
-                </div>
-                <span className="font-medium text-foreground tabular-nums">
-                  {formatQuantity(di.allocatedQuantity)}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
-    )
-  }
-
-  const handleTypeChange = (next: string) => {
-    if (next !== 'CUSTOMER' && next !== 'SUPPLIER') return
-    setStatementType(next)
-    setPartyId(null)
-    setPreviewActive(false)
-    setIncludeLate(false)
-    setLateOpen(false)
-  }
-
   const handlePartyChange = (nextId: string | null) => {
     setPartyId(nextId)
     setPreviewActive(false)
-    setIncludeLate(false)
-    setLateOpen(false)
   }
 
   const handleRangeChange = (nextRange: DateRangeValue | null) => {
     setRange(nextRange)
     setPreviewActive(false)
-    setIncludeLate(false)
-    setLateOpen(false)
-  }
-
-  const handleLateCheckboxChange = (checked: boolean | 'indeterminate') => {
-    if (checked === true) {
-      if (!includeLate) {
-        setLateConfirmOpen(true)
-      }
-    } else {
-      setIncludeLate(false)
-    }
   }
 
   const handleConfirmCloseStatement = () => {
-    if (!partyId || !range || !effectiveStartDate) return
+    if (!partyId || !range) return
     try {
       const stmt = store.closeStatement({
-        type: statementType,
+        type: 'CUSTOMER',
         partyId,
-        startDate: effectiveStartDate,
+        startDate: range.from,
         endDate: range.to,
       })
       toast.success(`Đã chốt bảng kê ${stmt.id}`)
       setCloseConfirmOpen(false)
       setPreviewActive(false)
-      setIncludeLate(false)
-      setLateOpen(false)
       setActiveTab('history')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Không thể chốt bảng kê')
@@ -542,51 +385,18 @@ export default function StatementsPage() {
                 className="rounded-xl border border-border bg-card p-4 sm:p-5 print:hidden"
               >
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
-                  <div className="space-y-2 md:col-span-3">
-                    <Label>Loại bảng kê</Label>
-                    <ToggleGroup
-                      type="single"
-                      variant="outline"
-                      value={statementType}
-                      onValueChange={handleTypeChange}
-                      className="w-full"
-                      aria-label="Loại bảng kê"
-                    >
-                      <ToggleGroupItem
-                        value="CUSTOMER"
-                        className="flex-1 cursor-pointer"
-                      >
-                        {labels.statementType.CUSTOMER}
-                      </ToggleGroupItem>
-                      <ToggleGroupItem
-                        value="SUPPLIER"
-                        className="flex-1 cursor-pointer"
-                      >
-                        {labels.statementType.SUPPLIER}
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  </div>
-
-                  <div className="space-y-2 md:col-span-4">
+                  <div className="space-y-2 md:col-span-6 lg:col-span-5">
                     <Label htmlFor="statement-party">
-                      {labels.statementType[statementType]}
+                      {labels.statementType.CUSTOMER}
                     </Label>
-                    {statementType === 'CUSTOMER' ? (
-                      <CustomerCombobox
-                        id="statement-party"
-                        value={partyId}
-                        onChange={handlePartyChange}
-                      />
-                    ) : (
-                      <SupplierCombobox
-                        id="statement-party"
-                        value={partyId}
-                        onChange={handlePartyChange}
-                      />
-                    )}
+                    <CustomerCombobox
+                      id="statement-party"
+                      value={partyId}
+                      onChange={handlePartyChange}
+                    />
                   </div>
 
-                  <div className="space-y-2 md:col-span-3">
+                  <div className="space-y-2 md:col-span-6 lg:col-span-5">
                     <Label>Kỳ đối soát</Label>
                     <div className="w-full [&>button]:w-full">
                       <DateRangePicker
@@ -611,89 +421,24 @@ export default function StatementsPage() {
 
                 {!partyId || !range ? (
                   <p className="mt-3 text-xs text-muted-foreground">
-                    Chọn {labels.statementType[statementType].toLowerCase()} và
-                    kỳ đối soát để xem trước bảng kê.
+                    Chọn khách hàng và kỳ đối soát để xem trước bảng kê.
                   </p>
                 ) : null}
+
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Bảng kê xưởng được tạo từ{' '}
+                  <Link
+                    to="/dead-seafood"
+                    className="text-primary underline-offset-4 hover:underline"
+                  >
+                    trang Cua chết
+                  </Link>
+                </p>
               </section>
 
               {/* Preview Section */}
               {previewActive && partyId && range ? (
                 <div className="space-y-4">
-                  {/* Late-entered transactions */}
-                  {late.lines.length > 0 ? (
-                    <Collapsible
-                      open={lateOpen}
-                      onOpenChange={setLateOpen}
-                      className="rounded-xl border border-border bg-card print:hidden"
-                    >
-                      <CollapsibleTrigger asChild>
-                        <button
-                          type="button"
-                          className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            {lateOpen ? (
-                              <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                            ) : (
-                              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                            )}
-                            <span className="text-sm font-medium text-foreground">
-                              Giao dịch kỳ trước chưa chốt ({late.lines.length})
-                            </span>
-                          </div>
-                          <span className="shrink-0 text-sm font-medium text-muted-foreground tabular-nums">
-                            {formatVnd(late.total)}
-                          </span>
-                        </button>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="border-t border-border px-4 py-3 space-y-3">
-                        <ul className="divide-y divide-border rounded-lg border border-border bg-background/40">
-                          {late.lines.map((l, idx) => (
-                            <li
-                              key={
-                                l.saleItemId ??
-                                l.seafoodDeadId ??
-                                `late-${idx}`
-                              }
-                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                            >
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                                <span className="text-muted-foreground tabular-nums">
-                                  {formatDate(l.transactionDate)}
-                                </span>
-                                <span className="font-medium text-foreground">
-                                  {l.seafoodName}
-                                </span>
-                                <span className="text-muted-foreground tabular-nums">
-                                  {formatQuantity(l.quantity)}
-                                </span>
-                              </div>
-                              <span className="font-medium text-foreground tabular-nums">
-                                {formatVnd(l.amount)}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-
-                        <div className="flex items-center gap-2.5 pt-1">
-                          <Checkbox
-                            id="include-late-checkbox"
-                            checked={includeLate}
-                            onCheckedChange={handleLateCheckboxChange}
-                            className="cursor-pointer"
-                          />
-                          <Label
-                            htmlFor="include-late-checkbox"
-                            className="cursor-pointer text-sm font-medium"
-                          >
-                            Gộp giao dịch kỳ trước vào bảng kê này
-                          </Label>
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  ) : null}
-
                   {/* Preview Action Bar */}
                   <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
                     <div className="text-sm text-muted-foreground">
@@ -708,7 +453,7 @@ export default function StatementsPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <ExportMenu
-                        fileName={`bang-ke-${partyName}-${effectiveStartDate}-${range.to}`}
+                        fileName={`bang-ke-${partyName}-${range.from}-${range.to}`}
                       />
                       <Button
                         type="button"
@@ -724,17 +469,12 @@ export default function StatementsPage() {
 
                   {/* Document Preview */}
                   <StatementPreview
-                    type={statementType}
+                    type="CUSTOMER"
                     partyName={partyName}
-                    startDate={effectiveStartDate}
+                    startDate={range.from}
                     endDate={range.to}
                     lines={preview.lines}
                     total={preview.total}
-                    renderTrace={
-                      statementType === 'SUPPLIER'
-                        ? renderSupplierTrace
-                        : undefined
-                    }
                   />
                 </div>
               ) : null}
@@ -839,35 +579,6 @@ export default function StatementsPage() {
         ) : null}
       </div>
 
-      {/* Confirm widening period for late transactions */}
-      <ConfirmDialog
-        open={lateConfirmOpen}
-        onOpenChange={setLateConfirmOpen}
-        title="Xác nhận gộp giao dịch kỳ trước"
-        description={
-          range && late.lines.length > 0 ? (
-            <div className="space-y-2">
-              <p>
-                Bảng kê sẽ mở rộng kỳ đối soát từ{' '}
-                <span className="font-medium text-foreground tabular-nums">
-                  {formatDate(earliestLateDate)}
-                </span>{' '}
-                đến{' '}
-                <span className="font-medium text-foreground tabular-nums">
-                  {formatDate(range.to)}
-                </span>{' '}
-                để bao gồm {late.lines.length} giao dịch kỳ trước chưa chốt.
-              </p>
-            </div>
-          ) : null
-        }
-        confirmLabel="Gộp vào bảng kê"
-        onConfirm={() => {
-          setIncludeLate(true)
-          setLateConfirmOpen(false)
-        }}
-      />
-
       {/* Confirm closing statement */}
       <ConfirmDialog
         open={closeConfirmOpen}
@@ -875,44 +586,31 @@ export default function StatementsPage() {
         title="Xác nhận chốt bảng kê"
         description={
           range ? (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <p>
-                  {labels.statementType[statementType]}:{' '}
-                  <span className="font-medium text-foreground">
-                    {partyName}
-                  </span>
-                </p>
-                <p className="tabular-nums">
-                  Kỳ đối soát:{' '}
-                  <span className="font-medium text-foreground">
-                    {formatDate(effectiveStartDate)} – {formatDate(range.to)}
-                  </span>
-                </p>
-                <p className="tabular-nums">
-                  Số dòng:{' '}
-                  <span className="font-medium text-foreground">
-                    {preview.lines.length}
-                  </span>
-                </p>
-                <p className="tabular-nums">
-                  Tổng tiền:{' '}
-                  <span className="font-semibold text-foreground">
-                    {formatVnd(preview.total)}
-                  </span>
-                </p>
-              </div>
-
-              {statementType === 'SUPPLIER' && supplierUnallocated > 0 ? (
-                <Alert className="border-[var(--warning)]/40 bg-[var(--warning-bg)] text-[var(--warning)]">
-                  <AlertTriangle className="size-4" />
-                  <AlertTitle>Cảnh báo hàng chết chưa phân bổ</AlertTitle>
-                  <AlertDescription className="text-[var(--warning)]">
-                    {formatQuantity(supplierUnallocated)} hàng chết từ khách
-                    trong kỳ chưa được lập phiếu cua chết với xưởng.
-                  </AlertDescription>
-                </Alert>
-              ) : null}
+            <div className="space-y-1">
+              <p>
+                {labels.statementType.CUSTOMER}:{' '}
+                <span className="font-medium text-foreground">
+                  {partyName}
+                </span>
+              </p>
+              <p className="tabular-nums">
+                Kỳ đối soát:{' '}
+                <span className="font-medium text-foreground">
+                  {formatDate(range.from)} – {formatDate(range.to)}
+                </span>
+              </p>
+              <p className="tabular-nums">
+                Số dòng:{' '}
+                <span className="font-medium text-foreground">
+                  {preview.lines.length}
+                </span>
+              </p>
+              <p className="tabular-nums">
+                Tổng tiền:{' '}
+                <span className="font-semibold text-foreground">
+                  {formatVnd(preview.total)}
+                </span>
+              </p>
             </div>
           ) : null
         }
@@ -950,11 +648,6 @@ export default function StatementsPage() {
                 endDate={detailStatement.endDate}
                 lines={detailLines}
                 total={detailStatement.totalAmount}
-                renderTrace={
-                  detailStatement.type === 'SUPPLIER'
-                    ? renderSupplierTrace
-                    : undefined
-                }
               />
             </>
           ) : null}

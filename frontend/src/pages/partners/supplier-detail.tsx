@@ -28,31 +28,17 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  allocatedQuantity,
-  allocationState,
-  lineAmount,
-} from '@/lib/calc'
 import { onEntryKeyDown } from '@/lib/entryNav'
 import { formatDate, formatQuantity, formatVnd, labels } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
 import type {
-  AllocationState,
   Customer,
   Sale,
   SaleItem,
-  SeafoodDead,
   Statement,
   StatementStatus,
 } from '@/mock/types'
-import { supplierStats, unallocated } from '../dashboard/metrics'
-
-const ALLOCATION_TONE: Record<AllocationState, StatusBadgeTone> = {
-  NONE: 'neutral',
-  UNRECORDED: 'error',
-  PARTIAL: 'warning',
-  FULL: 'success',
-}
+import { supplierStats } from '../dashboard/metrics'
 
 const STATEMENT_TONE: Record<StatementStatus, StatusBadgeTone> = {
   CLOSED: 'info',
@@ -70,11 +56,6 @@ interface JoinedSaleItem {
   sale: Sale
   customerName: string
   seafoodName: string
-}
-
-interface UnallocatedSaleItemRow extends JoinedSaleItem {
-  allocated: number
-  remaining: number
 }
 
 export default function SupplierDetailPage() {
@@ -112,7 +93,7 @@ export default function SupplierDetailPage() {
 
   const stats = useMemo(() => {
     if (!supplier) {
-      return { customersServed: 0, deadRecorded: 0, unallocated: 0 }
+      return { customersServed: 0, deadRecorded: 0 }
     }
     return supplierStats(store, supplier.id)
   }, [store, supplier])
@@ -169,44 +150,6 @@ export default function SupplierDetailPage() {
     [allSupplierSaleItems, range],
   )
 
-  const deadLinkCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const di of store.seafoodDeadItems) {
-      counts.set(di.seafoodDeadId, (counts.get(di.seafoodDeadId) ?? 0) + 1)
-    }
-    return counts
-  }, [store.seafoodDeadItems])
-
-  const supplierDeadRecords = useMemo(() => {
-    if (!supplier) return []
-    return store.seafoodDead
-      .filter(
-        (rec) =>
-          rec.supplierId === supplier.id && inRange(rec.recordDate, range),
-      )
-      .sort((a, b) => {
-        if (a.recordDate !== b.recordDate) {
-          return b.recordDate.localeCompare(a.recordDate)
-        }
-        return b.id.localeCompare(a.id)
-      })
-  }, [supplier, store.seafoodDead, range])
-
-  const unallocatedRows = useMemo<UnallocatedSaleItemRow[]>(() => {
-    const list: UnallocatedSaleItemRow[] = []
-    for (const row of allSupplierSaleItems) {
-      const rem = unallocated(row.item, store.seafoodDeadItems)
-      if (rem <= 0) continue
-      const alloc = allocatedQuantity(row.item.id, store.seafoodDeadItems)
-      list.push({
-        ...row,
-        allocated: alloc,
-        remaining: rem,
-      })
-    }
-    return list
-  }, [allSupplierSaleItems, store.seafoodDeadItems])
-
   const supplierStatements = useMemo(() => {
     if (!supplier) return []
     return store.statements
@@ -235,7 +178,7 @@ export default function SupplierDetailPage() {
         <PageHeader title="Chi tiết xưởng" />
         <EmptyState
           title="Chưa có dữ liệu xưởng"
-          description="Xưởng này chưa có giao dịch hoặc phiếu cua chết nào."
+          description="Xưởng này chưa có giao dịch nào."
           action={
             <Button asChild variant="outline" className="cursor-pointer">
               <Link to="/partners">
@@ -354,147 +297,6 @@ export default function SupplierDetailPage() {
       align: 'right',
       cell: (r) => formatQuantity(r.item.deadQuantity),
     },
-    {
-      key: 'allocation',
-      header: 'Phân bổ',
-      cell: (r) => {
-        const alloc = allocatedQuantity(r.item.id, store.seafoodDeadItems)
-        const state = allocationState(r.item.deadQuantity, alloc)
-        return (
-          <StatusBadge tone={ALLOCATION_TONE[state]}>
-            {labels.allocation[state]}
-          </StatusBadge>
-        )
-      },
-    },
-  ]
-
-  const deadRecordColumns: DataTableColumn<SeafoodDead>[] = [
-    {
-      key: 'id',
-      header: 'Mã',
-      cell: (rec) => (
-        <Link
-          to="/dead-seafood"
-          className="font-mono text-xs font-medium text-primary hover:underline"
-        >
-          {rec.id}
-        </Link>
-      ),
-    },
-    {
-      key: 'recordDate',
-      header: 'Ngày',
-      className: 'tabular-nums',
-      cell: (rec) => formatDate(rec.recordDate),
-    },
-    {
-      key: 'seafood',
-      header: 'Hải sản',
-      cell: (rec) => (
-        <span className="font-medium text-foreground">
-          {seafoodMap.get(rec.seafoodId)?.name ?? rec.seafoodId}
-        </span>
-      ),
-    },
-    {
-      key: 'deadQuantity',
-      header: 'SL chết',
-      align: 'right',
-      cell: (rec) => formatQuantity(rec.deadQuantity),
-    },
-    {
-      key: 'unitPrice',
-      header: 'Đơn giá',
-      align: 'right',
-      cell: (rec) => formatVnd(rec.unitPrice),
-    },
-    {
-      key: 'amount',
-      header: 'Thành tiền',
-      align: 'right',
-      cell: (rec) => (
-        <span className="font-medium text-foreground">
-          {formatVnd(lineAmount(rec.deadQuantity, rec.unitPrice))}
-        </span>
-      ),
-    },
-    {
-      key: 'links',
-      header: 'Liên kết',
-      cell: (rec) => {
-        const count = deadLinkCounts.get(rec.id) ?? 0
-        return count > 0 ? (
-          <span className="tabular-nums text-foreground">
-            {count} dòng bán
-          </span>
-        ) : (
-          <span className="text-muted-foreground">
-            {labels.manualDeadRecord}
-          </span>
-        )
-      },
-    },
-  ]
-
-  const unallocatedColumns: DataTableColumn<UnallocatedSaleItemRow>[] = [
-    {
-      key: 'saleDate',
-      header: 'Ngày',
-      className: 'tabular-nums',
-      cell: (r) => formatDate(r.sale.saleDate),
-    },
-    {
-      key: 'saleId',
-      header: 'Phiếu khách',
-      cell: (r) => (
-        <Link
-          to={`/sales/${r.item.saleId}`}
-          className="font-mono text-xs font-medium text-primary hover:underline"
-        >
-          {r.item.saleId}
-        </Link>
-      ),
-    },
-    {
-      key: 'customer',
-      header: 'Khách hàng',
-      cell: (r) => (
-        <Link
-          to={`/partners/customers/${r.sale.customerId}`}
-          className="hover:underline"
-        >
-          {r.customerName}
-        </Link>
-      ),
-    },
-    {
-      key: 'seafood',
-      header: 'Hải sản',
-      cell: (r) => r.seafoodName,
-    },
-    {
-      key: 'deadQuantity',
-      header: 'SL chết',
-      align: 'right',
-      cell: (r) => formatQuantity(r.item.deadQuantity),
-    },
-    {
-      key: 'allocated',
-      header: 'Đã phân bổ',
-      align: 'right',
-      cell: (r) => formatQuantity(r.allocated),
-    },
-    {
-      key: 'remaining',
-      header: 'Còn lại chưa phân bổ',
-      align: 'right',
-      cell: (r) => (
-        <StatusBadge tone="warning" className="tabular-nums">
-          {formatQuantity(r.remaining)}
-        </StatusBadge>
-      ),
-    },
   ]
 
   const statementColumns: DataTableColumn<Statement>[] = [
@@ -587,7 +389,7 @@ export default function SupplierDetailPage() {
       </PageHeader>
 
       <FinancialSummary
-        className="lg:grid-cols-3"
+        className="lg:grid-cols-2"
         items={[
           {
             label: 'Khách hàng đã phục vụ',
@@ -597,16 +399,7 @@ export default function SupplierDetailPage() {
           {
             label: 'Cua chết đã ghi nhận',
             value: formatQuantity(stats.deadRecorded),
-            hint: 'Tổng số lượng trên phiếu cua chết',
-          },
-          {
-            label: 'Cua chết chưa phân bổ',
-            value: formatQuantity(stats.unallocated),
-            tone: stats.unallocated > 0 ? 'warning' : 'default',
-            hint:
-              stats.unallocated > 0
-                ? 'Cần đối soát thêm phiếu cua chết'
-                : 'Đã phân bổ đầy đủ',
+            hint: 'Tổng SL chết trên phiếu bán',
           },
         ]}
       />
@@ -614,7 +407,7 @@ export default function SupplierDetailPage() {
       {/* Date Range Filter */}
       <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-sm font-medium text-muted-foreground">
-          Lọc theo khoảng ngày (dòng bán & phiếu cua chết)
+          Lọc theo khoảng ngày (dòng bán)
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <DateRangePicker presets value={range} onChange={setRange} />
@@ -696,172 +489,30 @@ export default function SupplierDetailPage() {
               }
             />
           }
-          mobileCard={(r) => {
-            const alloc = allocatedQuantity(r.item.id, store.seafoodDeadItems)
-            const state = allocationState(r.item.deadQuantity, alloc)
-            return (
-              <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <Link
-                      to={`/partners/customers/${r.sale.customerId}`}
-                      className="block truncate font-medium text-primary hover:underline"
-                    >
-                      {r.customerName}
-                    </Link>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {r.seafoodName} · {formatDate(r.sale.saleDate)}
-                    </p>
-                  </div>
-                  <StatusBadge tone={ALLOCATION_TONE[state]}>
-                    {labels.allocation[state]}
-                  </StatusBadge>
-                </div>
-                <div className="grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
-                  <div>
-                    <span className="text-muted-foreground">SL bán: </span>
-                    <span className="font-medium text-foreground tabular-nums">
-                      {formatQuantity(r.item.soldQuantity)}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-muted-foreground">SL chết: </span>
-                    <span className="font-medium text-foreground tabular-nums">
-                      {formatQuantity(r.item.deadQuantity)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )
-          }}
-        />
-      </section>
-
-      {/* 3. Phiếu cua chết đã ghi nhận */}
-      <section className="space-y-3" aria-label="Phiếu cua chết đã ghi nhận">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-section-title text-foreground">
-            Phiếu cua chết đã ghi nhận
-          </h2>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {supplierDeadRecords.length} phiếu
-          </span>
-        </div>
-        <DataTable
-          columns={deadRecordColumns}
-          rows={supplierDeadRecords}
-          getRowId={(rec) => rec.id}
-          empty={
-            <EmptyState
-              title="Chưa có phiếu cua chết"
-              description={
-                range
-                  ? 'Không có phiếu cua chết trong khoảng ngày đã chọn.'
-                  : 'Xưởng này chưa có phiếu đối soát cua chết nào.'
-              }
-            />
-          }
-          mobileCard={(rec) => {
-            const count = deadLinkCounts.get(rec.id) ?? 0
-            return (
-              <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    to="/dead-seafood"
-                    className="font-mono text-xs font-medium text-primary hover:underline"
-                  >
-                    {rec.id}
-                  </Link>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatDate(rec.recordDate)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="truncate font-medium text-foreground">
-                    {seafoodMap.get(rec.seafoodId)?.name ?? rec.seafoodId}
-                  </span>
-                  <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                    {formatVnd(lineAmount(rec.deadQuantity, rec.unitPrice))}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
-                  <span className="tabular-nums">
-                    {formatQuantity(rec.deadQuantity)} ×{' '}
-                    {formatVnd(rec.unitPrice)}
-                  </span>
-                  <span>
-                    {count > 0
-                      ? `${count} dòng bán`
-                      : labels.manualDeadRecord}
-                  </span>
-                </div>
-              </div>
-            )
-          }}
-        />
-      </section>
-
-      {/* 4. Cua chết chưa phân bổ theo dòng bán */}
-      <section
-        className="space-y-3"
-        aria-label="Cua chết chưa phân bổ theo dòng bán"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-section-title text-foreground">
-            Cua chết chưa phân bổ theo dòng bán
-          </h2>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {unallocatedRows.length} dòng tồn đọng
-          </span>
-        </div>
-        <DataTable
-          columns={unallocatedColumns}
-          rows={unallocatedRows}
-          getRowId={(r) => r.item.id}
-          empty={
-            <EmptyState
-              title="Không còn cua chết chưa phân bổ"
-              description="Tất cả hàng chết trên các dòng bán của xưởng đã được phân bổ đủ."
-            />
-          }
           mobileCard={(r) => (
             <div className="space-y-2 rounded-xl border border-border bg-card p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Link
-                    to={`/sales/${r.item.saleId}`}
-                    className="font-mono text-xs font-medium text-primary hover:underline"
-                  >
-                    {r.item.saleId}
-                  </Link>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatDate(r.sale.saleDate)}
-                  </span>
-                </div>
-                <StatusBadge tone="warning" className="tabular-nums">
-                  {formatQuantity(r.remaining)}
-                </StatusBadge>
-              </div>
-              <div className="min-w-0 text-sm">
+              <div className="min-w-0 space-y-0.5">
                 <Link
                   to={`/partners/customers/${r.sale.customerId}`}
-                  className="block truncate font-medium text-foreground hover:underline"
+                  className="block truncate font-medium text-primary hover:underline"
                 >
                   {r.customerName}
                 </Link>
-                <p className="text-xs text-muted-foreground">{r.seafoodName}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {r.seafoodName} · {formatDate(r.sale.saleDate)}
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-border pt-2 text-xs">
                 <div>
-                  <span className="text-muted-foreground">SL chết: </span>
+                  <span className="text-muted-foreground">SL bán: </span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {formatQuantity(r.item.deadQuantity)}
+                    {formatQuantity(r.item.soldQuantity)}
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-muted-foreground">Đã phân bổ: </span>
+                  <span className="text-muted-foreground">SL chết: </span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {formatQuantity(r.allocated)}
+                    {formatQuantity(r.item.deadQuantity)}
                   </span>
                 </div>
               </div>
@@ -870,7 +521,7 @@ export default function SupplierDetailPage() {
         />
       </section>
 
-      {/* 5. Lịch sử bảng kê xưởng */}
+      {/* 3. Lịch sử bảng kê xưởng */}
       <section className="space-y-3" aria-label="Lịch sử bảng kê xưởng">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-section-title text-foreground">
