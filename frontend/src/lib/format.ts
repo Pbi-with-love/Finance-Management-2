@@ -116,6 +116,16 @@ export function addDays(dateStr: string, n: number): string {
   return new Date(utc).toISOString().slice(0, 10)
 }
 
+export function normalizeVietnamese(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim()
+}
+
 export const labels: {
   category: Record<SeafoodCategory, string>
   statementStatus: Record<StatementStatus, string>

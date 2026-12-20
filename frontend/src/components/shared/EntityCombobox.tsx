@@ -16,6 +16,9 @@ import {
 } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { focusNextField } from '@/lib/entryNav'
+import { normalizeVietnamese } from '@/lib/format'
+
+export { normalizeVietnamese } from '@/lib/format'
 
 export interface ComboboxOption {
   id: string
@@ -39,16 +42,6 @@ export interface EntityComboboxProps {
     query: string,
     closePopover: () => void,
   ) => React.ReactNode
-}
-
-export function normalizeVietnamese(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim()
 }
 
 export function EntityCombobox({
