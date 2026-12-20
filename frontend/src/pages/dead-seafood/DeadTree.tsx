@@ -14,6 +14,7 @@ import {
   formatVnd,
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import type { Statement } from '@/mock/types'
 import type { DeadTree as DeadTreeData, DeadTreePrices } from './deadTree.ts'
 
 export interface DeadTreeProps {
@@ -25,6 +26,7 @@ export interface DeadTreeProps {
     vnd: number | null,
   ) => void
   hasDateRange: boolean
+  overlapBySupplier: Record<string, Statement | null>
   onCreateStatement: (supplierId: string) => void
 }
 
@@ -33,12 +35,17 @@ export function DeadTree({
   prices,
   onPriceChange,
   hasDateRange,
+  overlapBySupplier,
   onCreateStatement,
 }: DeadTreeProps) {
   return (
     <div className="space-y-4">
       {tree.suppliers.map((supplier) => {
-        const canCreate = hasDateRange && supplier.total !== null
+        const missingRangeOrPrice = !hasDateRange || supplier.total === null
+        const overlap = hasDateRange
+          ? (overlapBySupplier[supplier.supplierId] ?? null)
+          : null
+        const canCreate = !missingRangeOrPrice && !overlap
 
         return (
           <Collapsible
@@ -124,8 +131,12 @@ export function DeadTree({
                       Tạo bảng kê xưởng
                     </Button>
                     {!canCreate ? (
-                      <p className="text-xs text-muted-foreground sm:text-right">
-                        Chọn khoảng ngày và nhập đủ giá để tạo bảng kê
+                      <p className="text-xs text-muted-foreground tabular-nums sm:text-right">
+                        {missingRangeOrPrice
+                          ? 'Chọn khoảng ngày và nhập đủ giá để tạo bảng kê'
+                          : overlap
+                            ? `Kỳ bảng kê trùng với ${overlap.id} (${formatDate(overlap.startDate)} – ${formatDate(overlap.endDate)})`
+                            : null}
                       </p>
                     ) : null}
                   </div>

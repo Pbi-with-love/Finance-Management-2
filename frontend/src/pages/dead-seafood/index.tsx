@@ -12,9 +12,10 @@ import { FinancialSummary } from '@/components/shared/FinancialSummary'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SupplierCombobox } from '@/components/shared/SupplierCombobox'
-import { buildStatementLines } from '@/lib/calc'
+import { buildStatementLines, findOverlappingStatement } from '@/lib/calc'
 import { formatDate, formatVnd } from '@/lib/format'
 import { useDemoState, useStore } from '@/mock/store'
+import type { Statement } from '@/mock/types'
 import { DeadTree } from './DeadTree.tsx'
 import { buildDeadTree, type DeadTreePrices } from './deadTree.ts'
 
@@ -74,6 +75,23 @@ export default function DeadSeafoodPage() {
     () => new Map(suppliers.map((s) => [s.id, s.name])),
     [suppliers],
   )
+
+  const overlapBySupplier = React.useMemo<Record<string, Statement | null>>(() => {
+    if (!dateRangeFilter?.from || !dateRangeFilter?.to) return {}
+    const result: Record<string, Statement | null> = {}
+    for (const supplier of deadTree.suppliers) {
+      result[supplier.supplierId] = findOverlappingStatement(
+        store.statements,
+        {
+          type: 'SUPPLIER',
+          partyId: supplier.supplierId,
+          startDate: dateRangeFilter.from,
+          endDate: dateRangeFilter.to,
+        },
+      )
+    }
+    return result
+  }, [deadTree.suppliers, store.statements, dateRangeFilter])
 
   const confirmPrices = React.useMemo(
     () =>
@@ -222,6 +240,7 @@ export default function DeadSeafoodPage() {
           prices={prices}
           onPriceChange={handlePriceChange}
           hasDateRange={Boolean(dateRangeFilter?.from && dateRangeFilter?.to)}
+          overlapBySupplier={overlapBySupplier}
           onCreateStatement={(supplierId) => setConfirmSupplierId(supplierId)}
         />
       )}
