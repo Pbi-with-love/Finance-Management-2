@@ -1,3 +1,4 @@
+import { addDays } from './format.ts'
 import type {
   DailyPrice,
   Db,
@@ -82,6 +83,54 @@ export function activeStatementFor(
     return stmt
   }
   return null
+}
+
+function matchesStatementParty(
+  s: Statement,
+  target: { type: StatementType; partyId: string },
+): boolean {
+  if (s.type !== target.type || s.status === 'CANCELLED') return false
+  const partyId = target.type === 'CUSTOMER' ? s.customerId : s.supplierId
+  return partyId === target.partyId
+}
+
+export function findOverlappingStatement(
+  statements: Statement[],
+  target: {
+    type: StatementType
+    partyId: string
+    startDate: string
+    endDate: string
+  },
+): Statement | null {
+  const matches = statements
+    .filter(
+      (s) =>
+        matchesStatementParty(s, target) &&
+        s.startDate <= target.endDate &&
+        target.startDate <= s.endDate,
+    )
+    .sort((a, b) => {
+      if (a.startDate !== b.startDate) {
+        return a.startDate.localeCompare(b.startDate)
+      }
+      return a.id.localeCompare(b.id)
+    })
+  return matches[0] ?? null
+}
+
+export function nextStatementStart(
+  statements: Statement[],
+  target: { type: StatementType; partyId: string },
+): string | null {
+  let maxEndDate: string | null = null
+  for (const s of statements) {
+    if (!matchesStatementParty(s, target)) continue
+    if (maxEndDate === null || s.endDate > maxEndDate) {
+      maxEndDate = s.endDate
+    }
+  }
+  return maxEndDate ? addDays(maxEndDate, 1) : null
 }
 
 export type DraftStatementLine = Omit<

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import {
+  AlertCircle,
   CheckCircle2,
   Eye,
   FileCheck2,
@@ -25,6 +26,7 @@ import {
   StatusBadge,
   type StatusBadgeTone,
 } from '@/components/shared/StatusBadge'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -41,7 +43,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { buildStatementLines, type DraftStatementLine } from '@/lib/calc'
+import {
+  buildStatementLines,
+  findOverlappingStatement,
+  nextStatementStart,
+  type DraftStatementLine,
+} from '@/lib/calc'
 import {
   formatDate,
   formatVnd,
@@ -110,6 +117,23 @@ export default function StatementsPage() {
     return customerMap.get(partyId)?.name ?? ''
   }, [customerMap, partyId])
 
+  const overlap = useMemo(
+    () =>
+      partyId && range
+        ? findOverlappingStatement(store.statements, {
+            type: 'CUSTOMER',
+            partyId,
+            startDate: range.from,
+            endDate: range.to,
+          })
+        : null,
+    [partyId, range, store.statements],
+  )
+
+  const overlapMessage = overlap
+    ? `Kỳ bảng kê trùng với ${overlap.id} (${formatDate(overlap.startDate)} – ${formatDate(overlap.endDate)})`
+    : null
+
   const preview = useMemo(() => {
     if (!previewActive || !partyId || !range) {
       return { lines: [] as DraftStatementLine[], total: 0 }
@@ -147,6 +171,14 @@ export default function StatementsPage() {
   const handlePartyChange = (nextId: string | null) => {
     setPartyId(nextId)
     setPreviewActive(false)
+    if (!nextId) return
+    const next = nextStatementStart(store.statements, {
+      type: 'CUSTOMER',
+      partyId: nextId,
+    })
+    if (next !== null && range && next > range.from) {
+      setRange({ from: next, to: range.to >= next ? range.to : next })
+    }
   }
 
   const handleRangeChange = (nextRange: DateRangeValue | null) => {
@@ -410,7 +442,7 @@ export default function StatementsPage() {
                   <div className="hidden lg:block lg:col-span-2">
                     <Button
                       type="button"
-                      disabled={!partyId || !range}
+                      disabled={!partyId || !range || Boolean(overlap)}
                       onClick={() => setPreviewActive(true)}
                       className="w-full cursor-pointer"
                     >
@@ -436,6 +468,18 @@ export default function StatementsPage() {
                 </p>
               </section>
 
+              {overlapMessage ? (
+                <Alert
+                  variant="destructive"
+                  className="border-destructive/40 bg-[var(--destructive-bg)] print:hidden"
+                >
+                  <AlertCircle aria-hidden="true" />
+                  <AlertDescription className="tabular-nums">
+                    {overlapMessage}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
               {/* Preview Section */}
               {previewActive && partyId && range ? (
                 <div className="space-y-4">
@@ -457,7 +501,7 @@ export default function StatementsPage() {
                       />
                       <Button
                         type="button"
-                        disabled={preview.lines.length === 0}
+                        disabled={preview.lines.length === 0 || Boolean(overlap)}
                         onClick={() => setCloseConfirmOpen(true)}
                         className="hidden cursor-pointer lg:inline-flex"
                       >
@@ -558,7 +602,7 @@ export default function StatementsPage() {
             {!previewActive ? (
               <Button
                 type="button"
-                disabled={!partyId || !range}
+                disabled={!partyId || !range || Boolean(overlap)}
                 onClick={() => setPreviewActive(true)}
                 className="w-full cursor-pointer"
               >
@@ -567,7 +611,7 @@ export default function StatementsPage() {
             ) : (
               <Button
                 type="button"
-                disabled={preview.lines.length === 0}
+                disabled={preview.lines.length === 0 || Boolean(overlap)}
                 onClick={() => setCloseConfirmOpen(true)}
                 className="w-full cursor-pointer"
               >

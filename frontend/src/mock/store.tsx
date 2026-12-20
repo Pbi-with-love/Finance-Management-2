@@ -6,8 +6,12 @@ import {
   type ReactNode,
 } from 'react'
 import { useLocation } from 'react-router'
-import { activeStatementFor, buildStatementLines } from '../lib/calc.ts'
-import { todayBusinessDate } from '../lib/format.ts'
+import {
+  activeStatementFor,
+  buildStatementLines,
+  findOverlappingStatement,
+} from '../lib/calc.ts'
+import { formatDate, todayBusinessDate } from '../lib/format.ts'
 import { createSeedDb } from './data.ts'
 import type {
   BackupRecord,
@@ -524,6 +528,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     if (!partyName) {
       throw new Error('Không tìm thấy đối tác')
+    }
+
+    const overlap = findOverlappingStatement(cur.statements, input)
+    if (overlap) {
+      throw new Error(
+        `Kỳ bảng kê trùng với ${overlap.id} (${formatDate(overlap.startDate)} – ${formatDate(overlap.endDate)})`,
+      )
     }
 
     const draft = buildStatementLines(cur, input)
