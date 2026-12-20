@@ -656,9 +656,9 @@ export default function StatementsPage() {
                 </span>
               </p>
               <p className="tabular-nums">
-                Số dòng:{' '}
+                Số loại:{' '}
                 <span className="font-medium text-foreground">
-                  {preview.lines.length}
+                  {new Set(preview.lines.map((l) => l.seafoodName)).size}
                 </span>
               </p>
               <p className="tabular-nums">
