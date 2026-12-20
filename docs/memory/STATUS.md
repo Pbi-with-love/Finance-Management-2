@@ -12,6 +12,7 @@ Topic: TBD
 - 007 fe-remove-allocation (FE only): allocation, CC dead records and related badges removed (customer feedback 2); dead-seafood page is the tree built straight from sold items with dead qty. Merged 6651829; e2e not run.
 - 008 fe-statement-no-overlap (FE only): statements of the same partner may not overlap in period; dead-seafood tree adjusted. Merged 536b533; e2e not run.
 - 009 fe-statement-history-search (FE only): text search (name/BK code, diacritic-insensitive) in statement history; sales list "Số dòng" -> "Số loại". Merged 975a0e9; e2e not run.
+- 010 fe-statement-preview-so-loai (FE only): "Số dòng" -> "Số loại" in statement previews (dead-seafood and statements pages). Merged 1423284; e2e not run.
 
 ## In progress
 -
