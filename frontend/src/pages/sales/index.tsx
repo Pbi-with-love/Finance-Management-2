@@ -267,9 +267,13 @@ export default function SalesPage() {
     },
     {
       key: 'items',
-      header: 'Số dòng',
+      header: 'Số loại',
       align: 'right',
-      cell: (row) => <span className="tabular-nums">{row.items.length}</span>,
+      cell: (row) => (
+        <span className="tabular-nums">
+          {new Set(row.items.map((i) => i.seafoodId)).size}
+        </span>
+      ),
     },
     {
       key: 'sold',
@@ -434,9 +438,9 @@ export default function SalesPage() {
 
                   <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
                     <div>
-                      <span className="text-muted-foreground">Số dòng: </span>
+                      <span className="text-muted-foreground">Số loại: </span>
                       <span className="font-medium text-foreground tabular-nums">
-                        {row.items.length}
+                        {new Set(row.items.map((i) => i.seafoodId)).size}
                       </span>
                     </div>
                     <div className="text-right">

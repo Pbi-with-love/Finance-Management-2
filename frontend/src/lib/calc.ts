@@ -1,9 +1,10 @@
-import { addDays } from './format.ts'
+import { addDays, normalizeVietnamese } from './format.ts'
 import type {
   DailyPrice,
   Db,
   Statement,
   StatementItem,
+  StatementStatus,
   StatementType,
 } from '../mock/types.ts'
 
@@ -67,6 +68,24 @@ export function previousDailyPrice(
     }
   }
   return latest
+}
+
+export function matchesStatementFilter(
+  s: Statement,
+  f: {
+    query: string
+    type: 'ALL' | StatementType
+    status: 'ALL' | StatementStatus
+  },
+): boolean {
+  if (f.type !== 'ALL' && s.type !== f.type) return false
+  if (f.status !== 'ALL' && s.status !== f.status) return false
+  const q = normalizeVietnamese(f.query)
+  if (!q) return true
+  return (
+    normalizeVietnamese(s.partyName).includes(q) ||
+    normalizeVietnamese(s.id).includes(q)
+  )
 }
 
 export function activeStatementFor(

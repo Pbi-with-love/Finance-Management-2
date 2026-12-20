@@ -22,6 +22,7 @@ import { ExportMenu } from '@/components/shared/ExportMenu'
 import { FilterBar } from '@/components/shared/FilterBar'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
+import { SearchInput } from '@/components/shared/SearchInput'
 import {
   StatusBadge,
   type StatusBadgeTone,
@@ -46,6 +47,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   buildStatementLines,
   findOverlappingStatement,
+  matchesStatementFilter,
   nextStatementStart,
   type DraftStatementLine,
 } from '@/lib/calc'
@@ -99,6 +101,7 @@ export default function StatementsPage() {
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
 
   // Tab 2: Statement history state
+  const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<'ALL' | StatementType>('ALL')
   const [statusFilter, setStatusFilter] = useState<'ALL' | StatementStatus>(
     'ALL',
@@ -148,18 +151,20 @@ export default function StatementsPage() {
 
   const filteredStatements = useMemo(() => {
     return store.statements
-      .filter((s) => {
-        if (typeFilter !== 'ALL' && s.type !== typeFilter) return false
-        if (statusFilter !== 'ALL' && s.status !== statusFilter) return false
-        return true
-      })
+      .filter((s) =>
+        matchesStatementFilter(s, {
+          query: search,
+          type: typeFilter,
+          status: statusFilter,
+        }),
+      )
       .sort((a, b) => {
         if (a.closedAt !== b.closedAt) {
           return b.closedAt.localeCompare(a.closedAt)
         }
         return b.id.localeCompare(a.id)
       })
-  }, [statusFilter, store.statements, typeFilter])
+  }, [search, statusFilter, store.statements, typeFilter])
 
   const detailLines = useMemo(() => {
     if (!detailStatement) return []
@@ -527,10 +532,17 @@ export default function StatementsPage() {
             <TabsContent value="history" className="space-y-4 print:hidden">
               <FilterBar
                 onReset={() => {
+                  setSearch('')
                   setTypeFilter('ALL')
                   setStatusFilter('ALL')
                 }}
               >
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Tìm theo tên đối tác hoặc mã BK…"
+                />
+
                 <Select
                   value={typeFilter}
                   onValueChange={(v) =>
