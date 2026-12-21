@@ -14,6 +14,7 @@ Topic: TBD
 - 009 fe-statement-history-search (FE only): text search (name/BK code, diacritic-insensitive) in statement history; sales list "Số dòng" -> "Số loại". Merged 975a0e9; e2e not run.
 - 010 fe-statement-preview-so-loai (FE only): "Số dòng" -> "Số loại" in statement previews (dead-seafood and statements pages). Merged 1423284; e2e not run.
 - 011 fe-sale-ledger (FE only): sale form at >= 1280px is a ledger grouped by supplier (`SaleItemsLedger.tsx`, `saleLedger.ts`); cards unchanged below. Merged cab5758; e2e not run.
+- 012 be-db-schema (BE only): `backend/migrations/001_init.sql` (schema of `docs/erd.md`) and the runner `npm run db:migrate`, tested on PGlite. Merged 4521525; the migration has NOT been applied to the real database (needs the user's approval; first check `SELECT lower('ĐẤ') = 'đấ'`).
 - 013 fe-default-supplier (FE only, mock data): optional default supplier per customer, prefilled on new sales. Merged 3751021; e2e not run.
 
 ## In progress
