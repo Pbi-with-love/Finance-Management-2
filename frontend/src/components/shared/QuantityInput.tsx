@@ -11,6 +11,7 @@ export interface QuantityInputProps
   value: number | null
   onChange: (kg: number | null) => void
   invalid?: boolean
+  hideUnit?: boolean
 }
 
 export const QuantityInput = React.forwardRef<
@@ -21,6 +22,7 @@ export const QuantityInput = React.forwardRef<
     value,
     onChange,
     invalid = false,
+    hideUnit = false,
     className,
     onBlur,
     onFocus,
@@ -67,21 +69,24 @@ export const QuantityInput = React.forwardRef<
           onChange(parseDecimal(next, 3))
         }}
         className={cn(
-          'bg-card pr-10 text-right tabular-nums',
+          'bg-card text-right tabular-nums',
+          hideUnit ? 'pr-3' : 'pr-10',
           invalid &&
             'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
           className,
         )}
         {...rest}
       />
-      <span
-        className={cn(
-          'pointer-events-none absolute right-3 text-xs text-muted-foreground select-none',
-          disabled && 'opacity-50',
-        )}
-      >
-        kg
-      </span>
+      {!hideUnit ? (
+        <span
+          className={cn(
+            'pointer-events-none absolute right-3 text-xs text-muted-foreground select-none',
+            disabled && 'opacity-50',
+          )}
+        >
+          kg
+        </span>
+      ) : null}
     </div>
   )
 })

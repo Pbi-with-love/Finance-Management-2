@@ -17,6 +17,7 @@ export interface CurrencyInputProps
   onChange: (vnd: number | null) => void
   unit?: 'thousand' | 'vnd'
   invalid?: boolean
+  hideUnit?: boolean
 }
 
 function parseVndText(raw: string): number | null {
@@ -37,6 +38,7 @@ export const CurrencyInput = React.forwardRef<
     onChange,
     unit = 'thousand',
     invalid = false,
+    hideUnit = false,
     className,
     onBlur,
     onFocus,
@@ -97,21 +99,23 @@ export const CurrencyInput = React.forwardRef<
         }}
         className={cn(
           'bg-card text-right tabular-nums',
-          unit === 'thousand' ? 'pr-24' : 'pr-8',
+          hideUnit ? 'pr-3' : unit === 'thousand' ? 'pr-24' : 'pr-8',
           invalid &&
             'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
           className,
         )}
         {...rest}
       />
-      <span
-        className={cn(
-          'pointer-events-none absolute right-3 text-xs text-muted-foreground select-none',
-          disabled && 'opacity-50',
-        )}
-      >
-        {suffix}
-      </span>
+      {!hideUnit ? (
+        <span
+          className={cn(
+            'pointer-events-none absolute right-3 text-xs text-muted-foreground select-none',
+            disabled && 'opacity-50',
+          )}
+        >
+          {suffix}
+        </span>
+      ) : null}
     </div>
   )
 })

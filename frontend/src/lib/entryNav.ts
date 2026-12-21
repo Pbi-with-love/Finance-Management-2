@@ -153,6 +153,23 @@ export function focusNextField(from: HTMLElement): boolean {
   return true
 }
 
+export function focusFirstInvalid(container: HTMLElement): void {
+  requestAnimationFrame(() => {
+    if (!container.isConnected) return
+    const active = document.activeElement
+    if (active && active !== document.body && !container.contains(active)) {
+      return
+    }
+    const invalids = container.querySelectorAll('[aria-invalid="true"]')
+    for (const el of invalids) {
+      if (el instanceof HTMLElement && el.getClientRects().length > 0) {
+        focusField(el)
+        break
+      }
+    }
+  })
+}
+
 export function onEntryKeyDown(
   e: React.KeyboardEvent<HTMLElement>,
   onSave?: () => void,
@@ -208,18 +225,5 @@ export function onEntryKeyDown(
     onSave?.()
   }
 
-  requestAnimationFrame(() => {
-    if (!container.isConnected) return
-    const active = document.activeElement
-    if (active && active !== document.body && !container.contains(active)) {
-      return
-    }
-    const invalids = container.querySelectorAll('[aria-invalid="true"]')
-    for (const el of invalids) {
-      if (el instanceof HTMLElement && el.getClientRects().length > 0) {
-        focusField(el)
-        break
-      }
-    }
-  })
+  focusFirstInvalid(container)
 }

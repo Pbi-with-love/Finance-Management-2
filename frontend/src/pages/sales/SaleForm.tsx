@@ -19,9 +19,11 @@ import {
   todayBusinessDate,
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { onEntryKeyDown } from '@/lib/entryNav'
+import { focusFirstInvalid, onEntryKeyDown } from '@/lib/entryNav'
 import { useStore, type SaleInput } from '@/mock/store'
 import { DynamicSaleItems, type SaleDraftItem } from './DynamicSaleItems'
+import { SaleItemsLedger, useIsWide } from './SaleItemsLedger'
+import { groupSaleItems, ledgerKeyAction, type LedgerCol } from './saleLedger'
 import { saleTotals, validateSale } from './saleLogic'
 
 let nextDraftKey = 1
@@ -89,6 +91,7 @@ export function SaleForm({
   onDirtyChange,
 }: SaleFormProps) {
   const { dailyPrices } = useStore()
+  const isWide = useIsWide()
 
   const [customerId, setCustomerId] = React.useState<string | null>(
     () => initialValue?.customerId ?? null,
@@ -138,18 +141,29 @@ export function SaleForm({
     Record<string, string>
   >({})
   const rawPriceTextsRef = React.useRef<Record<string, string>>({})
-  const pendingFocusItemKeyRef = React.useRef<string | null>(null)
+  const formRef = React.useRef<HTMLFormElement>(null)
+  const pendingFocusTargetRef = React.useRef<{
+    id: string
+    defer: boolean
+  } | null>(null)
+  const [focusTick, setFocusTick] = React.useState(0)
 
   React.useEffect(() => {
     document.getElementById('sale-customer')?.focus()
   }, [])
 
   React.useEffect(() => {
-    const key = pendingFocusItemKeyRef.current
-    if (!key) return
-    pendingFocusItemKeyRef.current = null
-    document.getElementById(`sale-item-${key}-seafood`)?.focus()
-  }, [items])
+    const pending = pendingFocusTargetRef.current
+    if (!pending) return
+    pendingFocusTargetRef.current = null
+    if (pending.defer) {
+      requestAnimationFrame(() => {
+        document.getElementById(pending.id)?.focus()
+      })
+      return
+    }
+    document.getElementById(pending.id)?.focus()
+  }, [items, focusTick])
 
   const currentSnapshot = React.useMemo(
     () => serializeSnapshot({ customerId, saleDate, note, items }),
@@ -341,11 +355,43 @@ export function SaleForm({
     setRawDeadTexts((prev) => ({ ...prev, [key]: rawText }))
   }
 
-  const handleAddItem = () => {
+  const handleAddItem = (supplierId: string | null = null) => {
+    setStoreError(null)
+    const nextItem = { ...createEmptySaleDraftItem(), supplierId }
+    pendingFocusTargetRef.current = {
+      id: `sale-item-${nextItem.key}-seafood`,
+      defer: false,
+    }
+    setItems((prev) => [...prev, nextItem])
+  }
+
+  const handleAddBlock = () => {
     setStoreError(null)
     const nextItem = createEmptySaleDraftItem()
-    pendingFocusItemKeyRef.current = nextItem.key
+    pendingFocusTargetRef.current = {
+      id: `sale-group-${nextItem.key}-supplier`,
+      defer: false,
+    }
     setItems((prev) => [...prev, nextItem])
+  }
+
+  const handleBlockSupplierChange = (
+    rowIndexes: number[],
+    nextSupplierId: string | null,
+    firstRowKey: string,
+  ) => {
+    setStoreError(null)
+    const indexSet = new Set(rowIndexes)
+    pendingFocusTargetRef.current = {
+      id: `sale-item-${firstRowKey}-seafood`,
+      defer: true,
+    }
+    setItems((prev) =>
+      prev.map((item, idx) =>
+        indexSet.has(idx) ? { ...item, supplierId: nextSupplierId } : item,
+      ),
+    )
+    setFocusTick((t) => t + 1)
   }
 
   const handleDuplicateItem = (index: number) => {
@@ -403,6 +449,9 @@ export function SaleForm({
       Object.keys(invalidRawPriceKeys).length > 0
 
     if (Object.keys(validationErrors).length > 0 || hasRawInvalid) {
+      if (isWide && formRef.current) {
+        focusFirstInvalid(formRef.current)
+      }
       return
     }
 
@@ -469,16 +518,105 @@ export function SaleForm({
   const primaryLabel =
     submitLabel ?? (mode === 'create' ? 'Lưu phiếu' : 'Lưu')
 
+  const visibleInvalidRawDeadKeys = hasAttemptedSubmit
+    ? invalidRawDeadKeys
+    : Object.fromEntries(
+        Object.entries(invalidRawDeadKeys).filter(([, invalid]) => invalid),
+      )
+
+  const visibleInvalidRawPriceKeys = hasAttemptedSubmit
+    ? invalidRawPriceKeys
+    : {}
+
+  const handleFormKeyDownCapture = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (isWide && !e.defaultPrevented) {
+      const target = e.target
+      if (target instanceof HTMLElement && e.currentTarget.contains(target)) {
+        if (
+          target.closest('[aria-expanded="true"], [cmdk-root], [role="dialog"]')
+        ) {
+          return
+        }
+        const cell = target.closest<HTMLElement>('[data-col]')
+        const col = cell?.dataset.col
+        if (
+          cell &&
+          e.currentTarget.contains(cell) &&
+          (col === 'seafood' ||
+            col === 'sold' ||
+            col === 'dead' ||
+            col === 'price')
+        ) {
+          const column = [
+            ...e.currentTarget.querySelectorAll<HTMLElement>(
+              `[data-col="${col}"]`,
+            ),
+          ]
+          const row = column.indexOf(cell)
+          if (row !== -1) {
+            const nativeEvent = e.nativeEvent as KeyboardEvent
+            const action = ledgerKeyAction(
+              {
+                key: e.key,
+                ctrlKey: e.ctrlKey,
+                metaKey: e.metaKey,
+                altKey: e.altKey,
+                shiftKey: e.shiftKey,
+                isComposing: Boolean(
+                  e.nativeEvent.isComposing || nativeEvent.keyCode === 229,
+                ),
+              },
+              { col: col as LedgerCol, row, rowCount: column.length },
+            )
+            if (action?.type === 'move') {
+              e.preventDefault()
+              e.stopPropagation()
+              const nextField = column[action.row]?.querySelector<HTMLElement>(
+                'input, [role="combobox"]',
+              )
+              if (nextField) {
+                nextField.focus()
+                if (nextField instanceof HTMLInputElement) {
+                  nextField.select()
+                }
+              }
+              return
+            }
+            if (action?.type === 'stay') {
+              e.preventDefault()
+              e.stopPropagation()
+              return
+            }
+            if (action?.type === 'add') {
+              e.preventDefault()
+              e.stopPropagation()
+              const lastSupplierId =
+                groupSaleItems(items).at(-1)?.supplierId ?? null
+              handleAddItem(lastSupplierId)
+              return
+            }
+          }
+        }
+      }
+    }
+    onEntryKeyDown(e)
+  }
+
   return (
     <form
+      ref={formRef}
       data-entry-nav
-      onKeyDownCapture={(e) => onEntryKeyDown(e)}
+      onKeyDownCapture={handleFormKeyDownCapture}
       onSubmit={(e) => {
         e.preventDefault()
         submitForm('save')
       }}
       noValidate
-      className="pb-24 lg:pb-0"
+      className={
+        isWide
+          ? 'pb-24 [&_input]:scroll-mb-28 [&_[role=combobox]]:scroll-mb-28'
+          : 'pb-24 lg:pb-0'
+      }
     >
       {storeError ? (
         <Alert variant="destructive" className="mb-6">
@@ -504,124 +642,122 @@ export function SaleForm({
                 Thông tin phiếu
               </h2>
               <p className="text-xs text-muted-foreground">
-                Enter: ô kế tiếp · ↑/↓: lên/xuống ô · Ctrl+Enter: lưu phiếu
+                {isWide
+                  ? 'Enter: ô kế tiếp, ở ô giá cuối cùng thì thêm dòng · ↑/↓: lên/xuống dòng · Ctrl+Enter: lưu phiếu'
+                  : 'Enter: ô kế tiếp · ↑/↓: lên/xuống ô · Ctrl+Enter: lưu phiếu'}
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="sale-customer">
-                  Khách hàng <span className="text-destructive">*</span>
-                </Label>
-                <CustomerCombobox
-                  id="sale-customer"
-                  value={customerId}
-                  onChange={handleCustomerChange}
-                  invalid={Boolean(displayedErrors.customerId)}
-                  placeholder="Chọn khách hàng"
-                />
-                {displayedErrors.customerId ? (
-                  <p className="text-xs text-destructive">
-                    {displayedErrors.customerId}
-                  </p>
-                ) : null}
+            <div
+              className={
+                isWide ? 'grid grid-cols-[1fr_180px_1.5fr] gap-4' : 'space-y-4'
+              }
+            >
+              <div
+                className={
+                  isWide ? 'contents' : 'grid grid-cols-1 gap-4 md:grid-cols-2'
+                }
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="sale-customer">
+                    Khách hàng <span className="text-destructive">*</span>
+                  </Label>
+                  <CustomerCombobox
+                    id="sale-customer"
+                    value={customerId}
+                    onChange={handleCustomerChange}
+                    invalid={Boolean(displayedErrors.customerId)}
+                    placeholder="Chọn khách hàng"
+                  />
+                  {displayedErrors.customerId ? (
+                    <p className="text-xs text-destructive">
+                      {displayedErrors.customerId}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="sale-date">
+                    Ngày bán <span className="text-destructive">*</span>
+                  </Label>
+                  <DatePicker
+                    id="sale-date"
+                    value={saleDate}
+                    onChange={handleDateChange}
+                    invalid={Boolean(displayedErrors.saleDate)}
+                  />
+                  {displayedErrors.saleDate ? (
+                    <p className="text-xs text-destructive">
+                      {displayedErrors.saleDate}
+                    </p>
+                  ) : null}
+                </div>
               </div>
 
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="sale-date">
-                  Ngày bán <span className="text-destructive">*</span>
-                </Label>
-                <DatePicker
-                  id="sale-date"
-                  value={saleDate}
-                  onChange={handleDateChange}
-                  invalid={Boolean(displayedErrors.saleDate)}
+                <Label htmlFor="sale-note">Ghi chú</Label>
+                <Textarea
+                  id="sale-note"
+                  value={note}
+                  onChange={(e) => {
+                    setStoreError(null)
+                    setNote(e.target.value)
+                  }}
+                  placeholder="Ghi chú thêm cho phiếu (không bắt buộc)…"
+                  rows={isWide ? 1 : 2}
+                  className={isWide ? 'min-h-9 bg-card py-1.5' : 'bg-card'}
                 />
-                {displayedErrors.saleDate ? (
-                  <p className="text-xs text-destructive">
-                    {displayedErrors.saleDate}
-                  </p>
-                ) : null}
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="sale-note">Ghi chú</Label>
-              <Textarea
-                id="sale-note"
-                value={note}
-                onChange={(e) => {
-                  setStoreError(null)
-                  setNote(e.target.value)
-                }}
-                placeholder="Ghi chú thêm cho phiếu (không bắt buộc)…"
-                rows={2}
-                className="bg-card"
-              />
             </div>
           </section>
 
           {/* Dynamic item rows */}
-          <DynamicSaleItems
-            items={items}
-            errors={displayedErrors}
-            invalidRawDeadKeys={
-              hasAttemptedSubmit
-                ? invalidRawDeadKeys
-                : Object.fromEntries(
-                    Object.entries(invalidRawDeadKeys).filter(
-                      ([, invalid]) => invalid,
-                    ),
-                  )
-            }
-            invalidRawPriceKeys={
-              hasAttemptedSubmit ? invalidRawPriceKeys : {}
-            }
-            onItemChange={handleItemChange}
-            onSeafoodChange={handleSeafoodChange}
-            onPriceChange={handlePriceChange}
-            onPriceInput={handlePriceInput}
-            onDeadChange={handleDeadChange}
-            onDeadInput={handleDeadInput}
-            onAddItem={handleAddItem}
-            onDuplicateItem={handleDuplicateItem}
-            onRemoveItem={handleRemoveItem}
-            onToggleAll={handleToggleAll}
-            onApplyBulkSupplier={handleApplyBulkSupplier}
-          />
+          {isWide ? (
+            <SaleItemsLedger
+              items={items}
+              errors={displayedErrors}
+              invalidRawDeadKeys={visibleInvalidRawDeadKeys}
+              invalidRawPriceKeys={visibleInvalidRawPriceKeys}
+              onItemChange={handleItemChange}
+              onSeafoodChange={handleSeafoodChange}
+              onPriceChange={handlePriceChange}
+              onPriceInput={handlePriceInput}
+              onDeadChange={handleDeadChange}
+              onDeadInput={handleDeadInput}
+              onAddItem={handleAddItem}
+              onAddBlock={handleAddBlock}
+              onBlockSupplierChange={handleBlockSupplierChange}
+              onDuplicateItem={handleDuplicateItem}
+              onRemoveItem={handleRemoveItem}
+            />
+          ) : (
+            <DynamicSaleItems
+              items={items}
+              errors={displayedErrors}
+              invalidRawDeadKeys={visibleInvalidRawDeadKeys}
+              invalidRawPriceKeys={visibleInvalidRawPriceKeys}
+              onItemChange={handleItemChange}
+              onSeafoodChange={handleSeafoodChange}
+              onPriceChange={handlePriceChange}
+              onPriceInput={handlePriceInput}
+              onDeadChange={handleDeadChange}
+              onDeadInput={handleDeadInput}
+              onAddItem={() => handleAddItem(null)}
+              onDuplicateItem={handleDuplicateItem}
+              onRemoveItem={handleRemoveItem}
+              onToggleAll={handleToggleAll}
+              onApplyBulkSupplier={handleApplyBulkSupplier}
+            />
+          )}
 
           {/* Mobile/tablet summary card (visible < lg) */}
-          <section
-            aria-label="Tổng kết phiếu"
-            className="space-y-3 lg:hidden"
-          >
-            <h2 className="text-section-title text-foreground">Tổng kết</h2>
-            <FinancialSummary items={summaryItems} layout="stack" />
-            {showSaveAndNew ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => submitForm('saveAndNew')}
-                className="w-full cursor-pointer"
-              >
-                Lưu và tạo phiếu mới
-              </Button>
-            ) : null}
-          </section>
-        </div>
-
-        {/* Desktop sticky right summary & actions (>= lg) */}
-        <aside
-          aria-label="Tổng kết và thao tác"
-          className="hidden lg:sticky lg:top-20 lg:block lg:w-80 lg:shrink-0"
-        >
-          <div className="space-y-4 rounded-xl border border-border bg-card p-4">
-            <h2 className="text-section-title text-foreground">Tổng kết</h2>
-            <FinancialSummary items={summaryItems} layout="stack" />
-            <div className="space-y-2 pt-1">
-              <Button type="submit" className="w-full cursor-pointer">
-                {primaryLabel}
-              </Button>
+          {!isWide ? (
+            <section
+              aria-label="Tổng kết phiếu"
+              className="space-y-3 lg:hidden"
+            >
+              <h2 className="text-section-title text-foreground">Tổng kết</h2>
+              <FinancialSummary items={summaryItems} layout="stack" />
               {showSaveAndNew ? (
                 <Button
                   type="button"
@@ -632,49 +768,123 @@ export function SaleForm({
                   Lưu và tạo phiếu mới
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={onCancel}
-                className="w-full cursor-pointer text-muted-foreground hover:text-foreground"
-              >
-                Hủy
-              </Button>
+            </section>
+          ) : null}
+        </div>
+
+        {/* Desktop sticky right summary & actions (>= lg) */}
+        {!isWide ? (
+          <aside
+            aria-label="Tổng kết và thao tác"
+            className="hidden lg:sticky lg:top-20 lg:block lg:w-80 lg:shrink-0"
+          >
+            <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+              <h2 className="text-section-title text-foreground">Tổng kết</h2>
+              <FinancialSummary items={summaryItems} layout="stack" />
+              <div className="space-y-2 pt-1">
+                <Button type="submit" className="w-full cursor-pointer">
+                  {primaryLabel}
+                </Button>
+                {showSaveAndNew ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => submitForm('saveAndNew')}
+                    className="w-full cursor-pointer"
+                  >
+                    Lưu và tạo phiếu mới
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={onCancel}
+                  className="w-full cursor-pointer text-muted-foreground hover:text-foreground"
+                >
+                  Hủy
+                </Button>
+              </div>
             </div>
-          </div>
-        </aside>
+          </aside>
+        ) : null}
       </div>
 
-      {/* Mobile/tablet compact sticky bottom bar (< lg) */}
-      <div
-        className={cn(
-          'fixed inset-x-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-sm backdrop-blur lg:hidden',
-          stickyBottomClassName,
-        )}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Khách phải trả</p>
-            <p className="truncate text-base font-semibold text-foreground tabular-nums">
-              {formatVnd(totals.amount)}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
+      {/* Wide ledger sticky bottom bar */}
+      {isWide ? (
+        <div className="sticky bottom-0 z-20 mt-6 flex items-center justify-between gap-6 rounded-xl border border-border bg-card px-5 py-3 shadow-sm">
+          <dl className="flex items-center gap-8 tabular-nums">
+            {summaryItems.map((s, i) => (
+              <div key={s.label}>
+                <dt className="text-xs text-muted-foreground">{s.label}</dt>
+                <dd
+                  className={cn(
+                    'font-semibold',
+                    i === 3 ? 'text-xl text-primary' : 'text-sm',
+                  )}
+                >
+                  {s.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex items-center gap-2">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="ghost"
               onClick={onCancel}
               className="cursor-pointer"
             >
               Hủy
             </Button>
-            <Button type="submit" size="sm" className="cursor-pointer">
+            {showSaveAndNew ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => submitForm('saveAndNew')}
+                className="cursor-pointer"
+              >
+                Lưu và tạo phiếu mới
+              </Button>
+            ) : null}
+            <Button type="submit" className="cursor-pointer">
               {primaryLabel}
             </Button>
           </div>
         </div>
-      </div>
+      ) : null}
+
+      {/* Mobile/tablet compact sticky bottom bar (< lg) */}
+      {!isWide ? (
+        <div
+          className={cn(
+            'fixed inset-x-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-sm backdrop-blur lg:hidden',
+            stickyBottomClassName,
+          )}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Khách phải trả</p>
+              <p className="truncate text-base font-semibold text-foreground tabular-nums">
+                {formatVnd(totals.amount)}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onCancel}
+                className="cursor-pointer"
+              >
+                Hủy
+              </Button>
+              <Button type="submit" size="sm" className="cursor-pointer">
+                {primaryLabel}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </form>
   )
 }
