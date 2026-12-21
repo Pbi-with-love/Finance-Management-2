@@ -46,6 +46,7 @@ import {
   outstandingByCustomer,
   supplierStats,
 } from '../dashboard/metrics'
+import { DefaultSupplierField } from './DefaultSupplierField'
 
 type PartnerTab = 'customers' | 'suppliers'
 type StatusFilter = 'all' | 'active' | 'inactive'
@@ -55,6 +56,7 @@ interface FormModalState {
   kind: 'customer' | 'supplier'
   editing: Customer | Supplier | null
   name: string
+  defaultSupplierId: string | null
   error: string | null
 }
 
@@ -90,6 +92,7 @@ export default function PartnersPage() {
     kind: 'customer',
     editing: null,
     name: '',
+    defaultSupplierId: null,
     error: null,
   })
 
@@ -129,6 +132,7 @@ export default function PartnersPage() {
       kind: activeTab === 'customers' ? 'customer' : 'supplier',
       editing: null,
       name: '',
+      defaultSupplierId: null,
       error: null,
     })
   }
@@ -142,6 +146,10 @@ export default function PartnersPage() {
       kind,
       editing: partner,
       name: partner.name,
+      defaultSupplierId:
+        kind === 'customer'
+          ? ((partner as Customer).defaultSupplierId ?? null)
+          : null,
       error: null,
     })
   }
@@ -151,10 +159,13 @@ export default function PartnersPage() {
     try {
       if (formModal.kind === 'customer') {
         if (formModal.editing) {
-          store.updateCustomer(formModal.editing.id, { name: formModal.name })
+          store.updateCustomer(formModal.editing.id, {
+            name: formModal.name,
+            defaultSupplierId: formModal.defaultSupplierId,
+          })
           toast.success('Đã cập nhật khách hàng')
         } else {
-          store.addCustomer(formModal.name)
+          store.addCustomer(formModal.name, formModal.defaultSupplierId)
           toast.success('Đã thêm khách hàng mới')
         }
       } else if (formModal.editing) {
@@ -735,6 +746,18 @@ export default function PartnersPage() {
                 </p>
               ) : null}
             </div>
+            {formModal.kind === 'customer' ? (
+              <DefaultSupplierField
+                id="partner-default-supplier"
+                value={formModal.defaultSupplierId}
+                onChange={(nextId) =>
+                  setFormModal((prev) => ({
+                    ...prev,
+                    defaultSupplierId: nextId,
+                  }))
+                }
+              />
+            ) : null}
             <DialogFooter>
               <Button
                 type="button"

@@ -43,6 +43,7 @@ import type {
   StatementStatus,
 } from '@/mock/types'
 import { customerStats, outstandingByCustomer } from '../dashboard/metrics'
+import { DefaultSupplierField } from './DefaultSupplierField'
 
 const STATEMENT_TONE: Record<StatementStatus, StatusBadgeTone> = {
   CLOSED: 'info',
@@ -65,6 +66,9 @@ export default function CustomerDetailPage() {
   const [range, setRange] = useState<DateRangeValue | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [editName, setEditName] = useState('')
+  const [editDefaultSupplierId, setEditDefaultSupplierId] = useState<
+    string | null
+  >(null)
   const [editError, setEditError] = useState<string | null>(null)
   const [deactivateOpen, setDeactivateOpen] = useState(false)
 
@@ -212,6 +216,7 @@ export default function CustomerDetailPage() {
 
   const openEdit = () => {
     setEditName(customer.name)
+    setEditDefaultSupplierId(customer.defaultSupplierId ?? null)
     setEditError(null)
     setEditOpen(true)
   }
@@ -219,7 +224,10 @@ export default function CustomerDetailPage() {
   const handleEditSubmit = (e: FormEvent) => {
     e.preventDefault()
     try {
-      store.updateCustomer(customer.id, { name: editName })
+      store.updateCustomer(customer.id, {
+        name: editName,
+        defaultSupplierId: editDefaultSupplierId,
+      })
       setEditOpen(false)
       setEditError(null)
       toast.success('Đã cập nhật khách hàng')
@@ -352,6 +360,11 @@ export default function CustomerDetailPage() {
     },
   ]
 
+  const defaultSupplier = customer.defaultSupplierId
+    ? (store.suppliers.find((s) => s.id === customer.defaultSupplierId) ??
+      null)
+    : null
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -396,6 +409,15 @@ export default function CustomerDetailPage() {
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             Ngày tạo: {formatDate(customer.createdAt.slice(0, 10))}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Xưởng mặc định:{' '}
+            <span className="font-medium text-foreground">
+              {defaultSupplier
+                ? `${defaultSupplier.name}${defaultSupplier.isActive ? '' : ' (ngừng hoạt động)'}`
+                : 'Chưa có'}
+            </span>
           </span>
         </div>
       </PageHeader>
@@ -650,6 +672,11 @@ export default function CustomerDetailPage() {
                 </p>
               ) : null}
             </div>
+            <DefaultSupplierField
+              id="edit-customer-default-supplier"
+              value={editDefaultSupplierId}
+              onChange={setEditDefaultSupplierId}
+            />
             <DialogFooter>
               <Button
                 type="button"

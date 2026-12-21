@@ -21,15 +21,30 @@ function pad4(n: number): string {
   return String(n).padStart(4, '0')
 }
 
+export function normalizeCustomer(
+  customer: Omit<Customer, 'defaultSupplierId'> & {
+    defaultSupplierId?: string | null
+  },
+): Customer {
+  return {
+    ...customer,
+    defaultSupplierId: customer.defaultSupplierId ?? null,
+  }
+}
+
 export function createSeedDb(today: string): Db {
   const createdBase = `${addDays(today, -60)}T08:00:00Z`
 
-  const customerSeeds: Array<{ name: string; isActive: boolean }> = [
-    { name: 'Nhà hàng Biển Xanh', isActive: true },
-    { name: 'Chị Lan chợ Bến Thành', isActive: true },
+  const customerSeeds: Array<{
+    name: string
+    isActive: boolean
+    defaultSupplierId?: string | null
+  }> = [
+    { name: 'Nhà hàng Biển Xanh', isActive: true, defaultSupplierId: 'XU001' },
+    { name: 'Chị Lan chợ Bến Thành', isActive: true, defaultSupplierId: 'XU002' },
     { name: 'Vựa Hải Sản Phước Hải', isActive: true },
-    { name: 'Quán Ốc Đêm Sài Gòn', isActive: true },
-    { name: 'Nhà hàng Ngọc Sương', isActive: true },
+    { name: 'Quán Ốc Đêm Sài Gòn', isActive: true, defaultSupplierId: 'XU004' },
+    { name: 'Nhà hàng Ngọc Sương', isActive: true, defaultSupplierId: 'XU003' },
     { name: 'Anh Hùng Bình Điền', isActive: true },
     { name: 'Bếp Hải Sản Gia Đình', isActive: true },
     { name: 'Quán Cua Đất Mũi', isActive: false },
@@ -39,6 +54,7 @@ export function createSeedDb(today: string): Db {
     id: `KH${pad3(idx + 1)}`,
     name: c.name,
     isActive: c.isActive,
+    defaultSupplierId: c.defaultSupplierId ?? null,
     createdAt: createdBase,
     updatedAt: createdBase,
   }))

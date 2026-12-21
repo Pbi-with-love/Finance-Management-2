@@ -10,6 +10,7 @@ export interface Customer {
   id: string
   name: string
   isActive: boolean
+  defaultSupplierId: string | null
   createdAt: string
   updatedAt: string
 }

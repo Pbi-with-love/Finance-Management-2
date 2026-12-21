@@ -12,7 +12,7 @@ import {
   findOverlappingStatement,
 } from '../lib/calc.ts'
 import { formatDate, todayBusinessDate } from '../lib/format.ts'
-import { createSeedDb } from './data.ts'
+import { createSeedDb, normalizeCustomer } from './data.ts'
 import type {
   BackupRecord,
   Customer,
@@ -56,8 +56,11 @@ export interface ImportSummary {
 }
 
 export interface StoreValue extends Db {
-  addCustomer: (name: string) => Customer
-  updateCustomer: (id: string, input: { name: string }) => Customer
+  addCustomer: (name: string, defaultSupplierId?: string | null) => Customer
+  updateCustomer: (
+    id: string,
+    input: { name: string; defaultSupplierId?: string | null },
+  ) => Customer
   setCustomerActive: (id: string, active: boolean) => Customer
   addSupplier: (name: string) => Supplier
   updateSupplier: (id: string, input: { name: string }) => Supplier
@@ -163,7 +166,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDb(next)
   }
 
-  const addCustomer = (name: string): Customer => {
+  const addCustomer = (
+    name: string,
+    defaultSupplierId: string | null = null,
+  ): Customer => {
     const trimmed = name.trim()
     if (!trimmed) throw new Error('Tên khách hàng không được để trống')
     const cur = dbRef.current
@@ -176,6 +182,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: nextSequentialId(cur.customers, 'KH', 3),
       name: trimmed,
       isActive: true,
+      defaultSupplierId: defaultSupplierId ?? null,
       createdAt: now,
       updatedAt: now,
     }
@@ -183,7 +190,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return created
   }
 
-  const updateCustomer = (id: string, input: { name: string }): Customer => {
+  const updateCustomer = (
+    id: string,
+    input: { name: string; defaultSupplierId?: string | null },
+  ): Customer => {
     const trimmed = input.name.trim()
     if (!trimmed) throw new Error('Tên khách hàng không được để trống')
     const cur = dbRef.current
@@ -200,6 +210,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const updated: Customer = {
       ...existing,
       name: trimmed,
+      defaultSupplierId:
+        input.defaultSupplierId !== undefined
+          ? input.defaultSupplierId
+          : (existing.defaultSupplierId ?? null),
       updatedAt: new Date().toISOString(),
     }
     commitDb({
@@ -717,12 +731,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    next.customers = next.customers.map(normalizeCustomer)
+
     commitDb(next)
     return { added, skipped }
   }
 
   const restoreData = (data: Db): void => {
-    commitDb(cloneDb(data))
+    const cloned = cloneDb(data)
+    cloned.customers = cloned.customers.map(normalizeCustomer)
+    commitDb(cloned)
   }
 
   const value: StoreValue = {
