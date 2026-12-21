@@ -370,11 +370,9 @@ Create an Add Customer dialog containing:
 
 Important business constraint:
 
-Customers do not have a default supplier.
+A customer may have one optional default supplier (changed by the user, 2026-12-22).
 
-Do not include supplier_id or default_supplier_id in customer forms.
-
-Do not create a direct customer-to-supplier relationship.
+It only prefills the supplier on a new sale to save typing. A sale may still have items from several suppliers.
 
 ### Customer Detail View
 
@@ -625,7 +623,7 @@ Header fields:
 - Sale date.
 - Optional note.
 
-Do not request a default supplier from the customer profile.
+Prefill the supplier from the customer's default supplier when there is one. It stays editable.
 
 ### Dynamic Seafood Items
 
@@ -1133,7 +1131,7 @@ Design mobile forms specifically for frequent business use, rather than simply s
 
 Strictly follow these requirements:
 
-- Customers do not have default suppliers.
+- A customer's default supplier is optional and only prefills new sales.
 - Supplier selection belongs to individual sale items.
 - Daily selling prices fluctuate.
 - Support general daily prices and customer-specific exceptions.
