@@ -8,6 +8,8 @@ Chạy `npm ci` khi cài mới. Đặt URL PostgreSQL pooled vào DATABASE_URL t
 
 Backend dùng node-postgres (pg). Biến môi trường của tiến trình được ưu tiên, tiếp theo là `.env.local` rồi `.env`. Không thêm tiền tố VITE_ hoặc commit thông tin đăng nhập.
 
+Chạy `npm run user:create` trong terminal để tạo tài khoản. Nếu tên đăng nhập đã tồn tại, lệnh sẽ đổi mật khẩu và đăng xuất tài khoản đó trên mọi thiết bị.
+
 ## Chạy ứng dụng
 
 ```sh

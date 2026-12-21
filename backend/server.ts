@@ -1,9 +1,10 @@
-import { createApp } from "./app.ts"
-import { checkDatabase } from "./database.ts"
+import { createApp } from './app.ts'
+import { checkDatabase, query } from './database.ts'
 
-const app = createApp(checkDatabase)
+const app = createApp(checkDatabase, { query })
 const port = Number(process.env.PORT ?? 3000)
-app.listen(port, (error) => {
+const server = app.listen(port, '127.0.0.1', error => {
   if (error) throw error
-  console.log(`Listening on http://localhost:${port}`)
+  const address = server.address()
+  if (address && typeof address !== 'string') console.log(`Listening on http://${address.address}:${address.port}`)
 })
