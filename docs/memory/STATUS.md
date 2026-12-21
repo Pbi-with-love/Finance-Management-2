@@ -16,6 +16,7 @@ Topic: TBD
 - 011 fe-sale-ledger (FE only): sale form at >= 1280px is a ledger grouped by supplier (`SaleItemsLedger.tsx`, `saleLedger.ts`); cards unchanged below. Merged cab5758; e2e not run.
 - 012 be-db-schema (BE only): `backend/migrations/001_init.sql` (schema of `docs/erd.md`) and the runner `npm run db:migrate`, tested on PGlite. Merged 4521525; the migration has NOT been applied to the real database (needs the user's approval; first check `SELECT lower('ĐẤ') = 'đấ'`).
 - 013 fe-default-supplier (FE only, mock data): optional default supplier per customer, prefilled on new sales. Merged 3751021; e2e not run.
+- 017 be-auth (BE only): login, logout, `/api/auth/me`, a session check on every `/api` route, `npm run user:create` (`backend/migrations/002_auth.sql`). Merged 7bf7af9. Migrations 001 and 002 are NOT applied to the real database and no account exists yet.
 
 ## In progress
 -

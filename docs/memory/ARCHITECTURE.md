@@ -8,12 +8,12 @@
 ## BE (approved direction 2026-12-22; built by specs 012, 014-017)
 - Express 5 + `pg` with plain SQL, zod for input. No ORM: the schema relies on an exclusion constraint, partial unique indexes and `NULLS NOT DISTINCT`, which Prisma cannot express. This replaces Prisma in the product brief.
 - Schema: `docs/erd.md`. Migrations are numbered SQL files in `backend/migrations/`, applied by `npm run db:migrate`. Never edit a migration that is merged; add a new one.
-- `backend/`: `app.ts` (routes wired from injected dependencies), `database.ts` (pool, transaction helper), one file per resource. Tests run against PGlite, never against Neon.
+- `backend/`: `app.ts` (routes wired from injected dependencies), `database.ts` (pool, transaction helper), one file per resource (`auth.ts`: login, logout, session check; `create-user.ts`: `npm run user:create`). Tests run against PGlite, never against Neon.
 - JSON is camelCase. Ids are uuid; sales and statements also return `code` (`PK0044`, `BK0001`). Dates are `YYYY-MM-DD` strings, money is integer VND, quantity is a number in kg with at most 3 decimals. `pg` returns `bigint` and `numeric` as strings, so convert in one place.
 - The server computes every amount and total; it never trusts amounts from the client. Line amount = `round(net kg * price)`, half up, same as `lineAmount` in the frontend.
-- Errors: `{ "error": { "code": "...", "message": "<Vietnamese text>" } }`. 400 invalid input, 404 not found, 409 conflict (duplicate name, locked sale, overlapping period).
+- Errors: `{ "error": { "code": "...", "message": "<Vietnamese text>" } }`. 400 invalid input, 401 no or expired session, 403 cross-site write, 429 too many logins, 404 not found, 409 conflict (duplicate name, locked sale, overlapping period).
 - Every write that touches sales or statements runs in one transaction that first takes the same advisory lock, so a sale cannot change while a statement is being closed. One admin uses the app, so serial writes are fine.
-- Access (user, 2026-12-22): accounts in the database, passwords hashed with `scrypt` from `node:crypto`, server-side sessions in the database, session token only in an `HttpOnly` cookie. Every `/api` route except health and login needs a session, by default and not per route. Build this (017) before 014-016.
+- Access (user, 2026-12-22): accounts in the database, passwords hashed with `scrypt` from `node:crypto`, server-side sessions in the database, session token only in an `HttpOnly` cookie. Every `/api` route except health, login and logout needs a session, by default and not per route: add protected routes at the marked line in `app.ts`. Writes (any method but `GET`, `HEAD`, `OPTIONS`) sent from another site are refused, so `GET` routes must never write.
 - The server listens on `127.0.0.1` only. Do not deploy the API publicly before 017 and 018 are merged and checked.
 
 ### Planned API
