@@ -44,3 +44,78 @@ The post-merge hook lists every entry not yet `implemented` after each merge.
 - Response: 200 `{ "user": { "id": uuid, "username": string } }`
 - Errors: 401 `UNAUTHENTICATED` or `SESSION_EXPIRED`; 500
 - Status: implemented (spec 017)
+
+## Catalog and daily prices (spec 014)
+The shared rules and codes above apply (session, 400, 401, 403, 404, 500). Ids are uuid, `createdAt` and `updatedAt` are ISO timestamps, dates are `YYYY-MM-DD` from `2000-01-01` on. An unknown field in a body gives 400. One more shared code: 409 `NAME_TAKEN` "Tên đã tồn tại".
+
+- `Customer`: `{ id, name, isActive, defaultSupplierId: uuid | null, createdAt, updatedAt }`
+- `Supplier`: `{ id, name, isActive, createdAt, updatedAt }`
+- `Seafood`: `{ id, name, category: "CRAB" | "SHRIMP" | "OTHER", isActive, createdAt, updatedAt }`
+- `DailyPrice`: `{ seafoodId, customerId: uuid | null, priceDate, unitPrice, updatedAt }`. `customerId: null` is the general price; `unitPrice` is integer VND >= 0.
+- `name`: stored trimmed and in NFC, 1 to 120 characters, unique per resource ignoring case.
+
+### GET /api/customers
+- Request: none
+- Response: 200 `{ "items": Customer[] }`, active and inactive, oldest first, no paging
+- Errors: 401; 500
+- Status: agreed (spec 014)
+
+### POST /api/customers
+- Request: `{ name, defaultSupplierId?: uuid | null }`
+- Response: 201 `{ "item": Customer }`, active
+- Errors: 400 (also an unknown `defaultSupplierId`); 401; 403; 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### PATCH /api/customers/:id
+- Request: at least one of `name`, `isActive`, `defaultSupplierId` (`null` clears it); fields not sent stay unchanged
+- Response: 200 `{ "item": Customer }`
+- Errors: 400 (also an unknown `defaultSupplierId`); 401; 403; 404 (unknown id or not a uuid); 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### GET /api/suppliers
+- Request: none
+- Response: 200 `{ "items": Supplier[] }`, active and inactive, oldest first, no paging
+- Errors: 401; 500
+- Status: agreed (spec 014)
+
+### POST /api/suppliers
+- Request: `{ name }`
+- Response: 201 `{ "item": Supplier }`, active
+- Errors: 400; 401; 403; 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### PATCH /api/suppliers/:id
+- Request: at least one of `name`, `isActive`; fields not sent stay unchanged
+- Response: 200 `{ "item": Supplier }`
+- Errors: 400; 401; 403; 404 (unknown id or not a uuid); 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### GET /api/seafood
+- Request: none
+- Response: 200 `{ "items": Seafood[] }`, active and inactive, oldest first, no paging
+- Errors: 401; 500
+- Status: agreed (spec 014)
+
+### POST /api/seafood
+- Request: `{ name, category }`
+- Response: 201 `{ "item": Seafood }`, active
+- Errors: 400; 401; 403; 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### PATCH /api/seafood/:id
+- Request: at least one of `name`, `isActive`, `category`; fields not sent stay unchanged
+- Response: 200 `{ "item": Seafood }`
+- Errors: 400; 401; 403; 404 (unknown id or not a uuid); 409 `NAME_TAKEN`; 500
+- Status: agreed (spec 014)
+
+### GET /api/daily-prices
+- Request: `?from=YYYY-MM-DD&to=YYYY-MM-DD`, both required and inclusive, `from <= to`, no maximum range
+- Response: 200 `{ "items": DailyPrice[] }`, by date, general and customer prices together
+- Errors: 400; 401; 500
+- Status: agreed (spec 014)
+
+### PUT /api/daily-prices
+- Request: `{ "upserts": { seafoodId, customerId, priceDate, unitPrice }[], "removals": { seafoodId, customerId, priceDate }[] }`. Both lists are required and may be empty, but together hold 1 to 5000 rows. `customerId` is required (`null` for the general price). Each day, seafood and customer at most once across both lists. Body up to 1 MB.
+- Response: 200 `{ "items": DailyPrice[] }`, the saved `upserts`. All or nothing. Removing a price that does not exist is not an error.
+- Errors: 400 (also an unknown seafood or customer in `upserts`); 401; 403; 500
+- Status: agreed (spec 014)

@@ -12,3 +12,4 @@ One term per line: `Term` — meaning. Same names in specs, tests and code.
 - Removed (spec 007): allocation, dead record (`SeafoodDead`, `CC…`), allocation/settlement states. Do not reintroduce these names.
 - `User` (`users`) — an admin account that can log in, no roles; `username` is stored trimmed and in lower case. Not a customer.
 - `Session` (`sessions`) — one login of a user, valid for 7 days or until logout; the browser holds its token in the `fm_session` cookie, the database only a hash.
+- `Daily price` (`DailyPrice`, `daily_prices`) — VND/kg of one seafood on one day: the general price ("Giá bán chung", `customerId` null) or a customer price ("Giá riêng"), which wins over the general one for that customer.
