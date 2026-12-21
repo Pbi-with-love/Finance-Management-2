@@ -21,6 +21,10 @@ import {
 import { cn } from '@/lib/utils'
 import { focusFirstInvalid, onEntryKeyDown } from '@/lib/entryNav'
 import { useStore, type SaleInput } from '@/mock/store'
+import {
+  activeDefaultSupplierId,
+  applyDefaultSupplier,
+} from './defaultSupplier'
 import { DynamicSaleItems, type SaleDraftItem } from './DynamicSaleItems'
 import { SaleItemsLedger, useIsWide } from './SaleItemsLedger'
 import { groupSaleItems, ledgerKeyAction, type LedgerCol } from './saleLedger'
@@ -90,8 +94,13 @@ export function SaleForm({
   onCancel,
   onDirtyChange,
 }: SaleFormProps) {
-  const { dailyPrices } = useStore()
+  const { dailyPrices, customers, suppliers } = useStore()
   const isWide = useIsWide()
+
+  const getDefaultSupplierId = (custId: string | null) =>
+    mode === 'create'
+      ? activeDefaultSupplierId(custId, customers, suppliers)
+      : null
 
   const [customerId, setCustomerId] = React.useState<string | null>(
     () => initialValue?.customerId ?? null,
@@ -251,8 +260,9 @@ export function SaleForm({
   const handleCustomerChange = (nextCustomerId: string | null) => {
     setCustomerId(nextCustomerId)
     setStoreError(null)
-    setItems((prev) =>
-      prev.map((item) => {
+    const defaultSupplierId = getDefaultSupplierId(nextCustomerId)
+    setItems((prev) => {
+      const priceUpdated = prev.map((item) => {
         if (item.priceSource === 'MANUAL') return item
         const match = lookupPrice(item.seafoodId, nextCustomerId, saleDate)
         return {
@@ -261,8 +271,11 @@ export function SaleForm({
           suggestedPrice: match?.unitPrice ?? null,
           priceSource: match?.source ?? null,
         }
-      }),
-    )
+      })
+      return mode === 'create'
+        ? applyDefaultSupplier(priceUpdated, defaultSupplierId)
+        : priceUpdated
+    })
   }
 
   const handleDateChange = (nextDate: string | null) => {
@@ -355,14 +368,28 @@ export function SaleForm({
     setRawDeadTexts((prev) => ({ ...prev, [key]: rawText }))
   }
 
-  const handleAddItem = (supplierId: string | null = null) => {
+  const handleAddItem = (
+    supplierId: string | null = null,
+    supplierAuto?: boolean,
+  ) => {
     setStoreError(null)
-    const nextItem = { ...createEmptySaleDraftItem(), supplierId }
+    const nextItem = createEmptySaleDraftItem()
     pendingFocusTargetRef.current = {
       id: `sale-item-${nextItem.key}-seafood`,
       defer: false,
     }
-    setItems((prev) => [...prev, nextItem])
+    setItems((prev) => {
+      const inheritedAuto =
+        supplierAuto !== undefined
+          ? supplierAuto
+          : Boolean(
+              prev
+                .slice()
+                .reverse()
+                .find((row) => row.supplierId === supplierId)?.supplierAuto,
+            )
+      return [...prev, { ...nextItem, supplierId, supplierAuto: inheritedAuto }]
+    })
   }
 
   const handleAddBlock = () => {
@@ -388,7 +415,9 @@ export function SaleForm({
     }
     setItems((prev) =>
       prev.map((item, idx) =>
-        indexSet.has(idx) ? { ...item, supplierId: nextSupplierId } : item,
+        indexSet.has(idx)
+          ? { ...item, supplierId: nextSupplierId, supplierAuto: false }
+          : item,
       ),
     )
     setFocusTick((t) => t + 1)
@@ -435,7 +464,7 @@ export function SaleForm({
     setStoreError(null)
     setItems((prev) =>
       prev.map((item) =>
-        item.selected ? { ...item, supplierId } : item,
+        item.selected ? { ...item, supplierId, supplierAuto: false } : item,
       ),
     )
   }
@@ -471,7 +500,12 @@ export function SaleForm({
     try {
       onSubmit(payload, action)
       if (action === 'saveAndNew') {
-        const freshRow = createEmptySaleDraftItem()
+        const defId = getDefaultSupplierId(customerId)
+        const freshRow: SaleDraftItem = {
+          ...createEmptySaleDraftItem(),
+          supplierId: defId,
+          supplierAuto: defId !== null,
+        }
         setItems([freshRow])
         setNote('')
         setHasAttemptedSubmit(false)
@@ -742,7 +776,10 @@ export function SaleForm({
               onPriceInput={handlePriceInput}
               onDeadChange={handleDeadChange}
               onDeadInput={handleDeadInput}
-              onAddItem={() => handleAddItem(null)}
+              onAddItem={() => {
+                const defId = getDefaultSupplierId(customerId)
+                handleAddItem(defId, defId !== null)
+              }}
               onDuplicateItem={handleDuplicateItem}
               onRemoveItem={handleRemoveItem}
               onToggleAll={handleToggleAll}

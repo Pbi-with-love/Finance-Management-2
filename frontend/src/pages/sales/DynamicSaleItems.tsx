@@ -18,6 +18,7 @@ export interface SaleDraftItem {
   selected: boolean
   seafoodId: string | null
   supplierId: string | null
+  supplierAuto?: boolean
   soldQuantity: number | null
   deadQuantity: number | null
   unitPrice: number | null
@@ -209,7 +210,10 @@ export function DynamicSaleItems({
                       id={`sale-item-${item.key}-supplier`}
                       value={item.supplierId}
                       onChange={(nextId) =>
-                        onItemChange(index, { supplierId: nextId })
+                        onItemChange(index, {
+                          supplierId: nextId,
+                          supplierAuto: false,
+                        })
                       }
                       invalid={Boolean(supplierError)}
                       placeholder="Chọn xưởng"

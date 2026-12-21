@@ -137,6 +137,7 @@ export default function SupplierDetailPage() {
           id: cId,
           name: cId,
           isActive: true,
+          defaultSupplierId: null,
           createdAt: row.sale.createdAt,
           updatedAt: row.sale.updatedAt,
         })
