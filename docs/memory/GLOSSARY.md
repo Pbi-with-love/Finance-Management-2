@@ -4,6 +4,7 @@ One term per line: `Term` — meaning. Same names in specs, tests and code.
 
 - `Sale ledger` (`SaleItemsLedger`) — wide-screen (>= 1280px) layout of a sale's lines in the entry form: one supplier block per supplier, one row per seafood.
 - `Supplier block` — the lines of one sale that share a supplier, shown with a subtotal ("Cộng"); lines without a supplier form the unassigned block. Display only, not stored.
+- `Default supplier` (`defaultSupplierId`, "Xưởng mặc định") — optional supplier of a customer, used only to prefill lines of a new sale; a line may use another supplier, and changing it never changes existing sales.
 - `Dead quantity` (`deadQuantity`, "SL chết") — kg of a sale item that died; entered on the sale, deducted from the customer amount: (sold − dead) × price.
 - `Dead-seafood tree` (`buildDeadTree`) — `/dead-seafood` view of sale items with dead quantity > 0: supplier → sale date → customer → line.
 - `Dead price` (`DeadTreePrices`) — VND/kg typed per supplier + seafood in the tree to value dead crab; not persisted.
