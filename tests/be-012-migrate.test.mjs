@@ -76,7 +76,9 @@ for (const [env, output] of [
   })
 }
 
-test('script prints applied files, empty result or sanitized SQL failure', () => {
+test('script prints applied files, empty result or sanitized SQL failure', async () => {
+  const { readdir } = await import('node:fs/promises')
+  const names = (await readdir('backend/migrations')).filter(name => name.endsWith('.sql')).sort()
   // Replace only the pool checkout in the child process. No network or env files.
   function run(mode) {
     const preload = `
@@ -85,7 +87,7 @@ test('script prints applied files, empty result or sanitized SQL failure', () =>
         async query(sql) {
           if (sql.includes('CREATE EXTENSION') && '${mode}' === 'fail')
             throw Object.assign(new Error('${marker}'), { code: '42501' })
-          return { rows: '${mode}' === 'done' ? [{ name: '001_init.sql' }] : [] }
+          return { rows: '${mode}' === 'done' ? ${JSON.stringify(names.map(name => ({ name })))} : [] }
         },
         release() {}
       })
@@ -93,7 +95,7 @@ test('script prints applied files, empty result or sanitized SQL failure', () =>
     return node(['--import', 'data:text/javascript,' + encodeURIComponent(preload), 'backend/migrate.ts'],
       { DATABASE_URL: unreachable })
   }
-  assert.deepEqual(run('new'), { status: 0, output: '001_init.sql' })
+  assert.deepEqual(run('new'), { status: 0, output: names.join('\n') })
   const done = run('done')
   assert.equal(done.status, 0)
   assert.match(done.output, /nothing to apply/i)

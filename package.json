@@ -6,13 +6,14 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env --env-file-if-exists=.env.local backend/server.ts",
+    "dev": "NODE_ENV=development node --watch --env-file-if-exists=.env --env-file-if-exists=.env.local backend/server.ts",
     "dev:web": "vite",
     "build": "tsc -p tsconfig.node.json && tsc && vite build",
     "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local dist/backend/server.js",
     "test": "node --test tests/*.test.mjs",
     "test:live": "node --test tests/live.mjs",
     "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local backend/migrate.ts",
+    "user:create": "node --env-file-if-exists=.env --env-file-if-exists=.env.local backend/create-user.ts",
     "db:check": "node --env-file-if-exists=.env --env-file-if-exists=.env.local backend/check.ts"
   },
   "dependencies": {

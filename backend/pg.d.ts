@@ -15,7 +15,7 @@ declare module 'pg' {
       connectionTimeoutMillis: number
       idleTimeoutMillis: number
     })
-    query(text: string): Promise<{ rows: Record<string, unknown>[] }>
+    query(text: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
     on(event: 'error', handler: (error: NodeJS.ErrnoException) => void): this
     end(): Promise<void>
   }

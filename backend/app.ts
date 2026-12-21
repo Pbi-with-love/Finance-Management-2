@@ -1,8 +1,12 @@
-import express from 'express'
+import express, { type ErrorRequestHandler } from 'express'
+import { extname, resolve } from 'node:path'
+import { auth, fail, type Database } from './auth.ts'
 
 export const checkQuery = 'SELECT clock_timestamp() AS checked_at'
 
-export function createApp(checkDatabase: () => Promise<Date>) {
+const unavailable: Database = { async query() { throw new Error('Missing database') } }
+
+export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) {
   const app = express()
   app.get('/api/health', async (_req, res) => {
     res.set('Cache-Control', 'no-store')
@@ -14,6 +18,36 @@ export function createApp(checkDatabase: () => Promise<Date>) {
       res.status(503).json({ database: 'unavailable' })
     }
   })
+  const { login, logout, session } = auth(db)
+  const json = express.json()
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    const site = req.get('Sec-Fetch-Site')
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+        site !== undefined && site !== 'same-origin' && site !== 'none') return fail(res, 'CROSS_SITE')
+    next()
+  })
+  app.post('/api/auth/login', json, login)
+  app.post('/api/auth/logout', logout)
+  app.use('/api', session, json)
+
+  // Add protected API routes here.
+  app.get('/api/auth/me', (_req, res) => res.json({ user: res.locals.user }))
+  app.use('/api', (_req, res) => fail(res, 'NOT_FOUND'))
+  const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (['entity.parse.failed', 'entity.too.large', 'request.size.invalid',
+      'charset.unsupported', 'encoding.unsupported'].includes(error?.type)) return fail(res, 'INVALID_INPUT')
+    console.error(error?.code ?? 'INTERNAL')
+    fail(res, 'INTERNAL')
+  }
+  app.use('/api', handleError)
+
   app.use(express.static('dist/frontend'))
+  app.use((req, res, next) => {
+    if (!['GET', 'HEAD'].includes(req.method) || extname(req.path) || !req.accepts('html')) return next()
+    res.sendFile(resolve('dist/frontend/index.html'), error => {
+      if (error) next('status' in error && error.status === 404 ? undefined : error)
+    })
+  })
   return app
 }
