@@ -709,6 +709,8 @@ Show inline field errors instead of relying exclusively on toast notifications.
 
 # PAGE 07 — Dead Seafood Management
 
+> **Superseded (user, 2026-12-20, spec 007).** Allocation, dead records, the tab "Hàng chết từ khách", both create dialogs and all allocation or settlement states are removed. Dead quantity is entered on the sale; `/dead-seafood` is only a tree (supplier, sale date, customer) where the user types prices and creates a supplier statement. Ignore this page's description below and every mention of allocated, unallocated or "Chưa phân bổ" elsewhere in this brief. See `docs/feedback/2026-12-20-remove-allocation.md`.
+
 Route: /dead-seafood
 
 Vietnamese page title: Phiếu cua chết.
