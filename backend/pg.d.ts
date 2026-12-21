@@ -1,5 +1,13 @@
 declare module 'pg' {
+  export interface PoolClient {
+    on(event: 'error', handler: (error: NodeJS.ErrnoException) => void): this
+    query(text: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
+    release(): void
+  }
+
   export class Pool {
+    once(event: 'connect', handler: (client: PoolClient) => void): this
+    connect(): Promise<PoolClient>
     constructor(options: {
       connectionString: string
       enableChannelBinding: boolean

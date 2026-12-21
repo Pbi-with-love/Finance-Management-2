@@ -19,6 +19,13 @@ function createPool(connectionString: string) {
 
 const pool = process.env.DATABASE_URL ? createPool(process.env.DATABASE_URL) : null
 
+export function checkoutClient() {
+  if (!pool) throw new Error('Missing DATABASE_URL')
+  // The pending query reports disconnects. Avoid an uncaught client error while checked out.
+  pool.once('connect', client => client.on('error', () => {}))
+  return pool.connect()
+}
+
 export async function checkDatabase() {
   if (!pool) throw new Error('Missing DATABASE_URL')
   const { rows } = await pool.query(checkQuery)
