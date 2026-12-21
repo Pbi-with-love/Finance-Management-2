@@ -21,6 +21,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { useSessionUser } from '@/app/session'
 import { cn } from '@/lib/utils'
 
 export interface NavItem {
@@ -84,6 +85,7 @@ export function SidebarNavContent({
   onToggleCollapse,
 }: SidebarNavContentProps) {
   const { pathname } = useLocation()
+  const user = useSessionUser()
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -190,8 +192,11 @@ export function SidebarNavContent({
                 <User className="size-4" aria-hidden="true" />
               </div>
               {!collapsed ? (
-                <p className="truncate text-sm font-medium text-white">
-                  Quản trị viên
+                <p
+                  title={user.username}
+                  className="truncate text-sm font-medium text-white"
+                >
+                  {user.username}
                 </p>
               ) : null}
             </div>
