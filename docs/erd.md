@@ -92,6 +92,22 @@ erDiagram
         timestamptz released_at "nullable - set khi hủy chốt"
     }
 
+    users {
+        uuid id PK
+        text username UK "chữ thường, 3-64 ký tự"
+        text password_hash "scrypt"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    sessions {
+        text token_hash PK "SHA-256, không lưu token gốc"
+        uuid user_id FK
+        timestamptz expires_at "7 ngày sau khi đăng nhập"
+        timestamptz created_at
+    }
+
+    users ||--o{ sessions : "phiên đăng nhập"
     suppliers |o--o{ customers : "xưởng mặc định"
     seafood ||--o{ daily_prices : "giá theo ngày"
     customers |o--o{ daily_prices : "giá riêng"
@@ -115,3 +131,4 @@ erDiagram
 - Cancelling sets `status = CANCELLED` and `released_at` on every line in one transaction.
 - Unique names compare `lower(btrim(name))`, as the frontend does.
 - `customers.default_supplier_id` only prefills new sale lines. Changing it never changes existing sales; a line may use another supplier. This replaces the product brief, which said customers have no default supplier (user, 2026-12-22).
+- `users` and `sessions` (spec 017) stand apart from the business tables. There are no roles, and no table records who changed what.
