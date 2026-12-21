@@ -449,7 +449,7 @@ export function SaleForm({
       Object.keys(invalidRawPriceKeys).length > 0
 
     if (Object.keys(validationErrors).length > 0 || hasRawInvalid) {
-      if (formRef.current) {
+      if (isWide && formRef.current) {
         focusFirstInvalid(formRef.current)
       }
       return
