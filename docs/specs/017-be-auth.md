@@ -28,13 +28,17 @@ An admin logs in with a username and password and gets a server-side session. Ev
 - [ ] Logout deletes the session, so the old token stops working, and clears the cookie with 204. It also returns 204 with no cookie or an unknown one.
 
 ### Protection for all of `/api`
-- [ ] Order in `createApp`: `GET /api/health` (unchanged), cross-site check, login and logout, session check, JSON parser, protected routes, JSON 404, then static files; one error handler for `/api`. A comment marks where protected routes go.
+- [ ] Order in `createApp`: `GET /api/health` (unchanged), cross-site check, login and logout, session check, JSON parser, protected routes, JSON 404, then static files and the page fallback; one error handler for `/api`. A comment marks where protected routes go.
 - [ ] Without a session, any other `/api` path or method gives 401, including an unknown path, before its body is parsed. With a session, an unknown path gives the JSON 404, never a page.
 - [ ] No cookie gives `UNAUTHENTICATED`; a cookie with an unknown or expired session gives `SESSION_EXPIRED`.
 - [ ] A request other than `GET`, `HEAD` or `OPTIONS` whose `Sec-Fetch-Site` is present and not `same-origin` or `none` gives 403 and changes nothing, login and logout included. Without the header it passes.
 - [ ] Malformed JSON, invalid fields or a body over 100 kB give 400. Unexpected errors give 500; a database error in the session check never lets a request through.
 - [ ] These answers use `Cache-Control: no-store` and the error shape of `ARCHITECTURE.md`.
 - [ ] Log only the error code, never an error object or message: body-parser errors carry the raw body, password included. Test with a marker password in malformed JSON and in a failing query.
+
+### Pages of the built app
+- [ ] `GET` or `HEAD` outside `/api` that matches no static file, accepts HTML (`req.accepts('html')`) and has no file extension in its path returns `dist/frontend/index.html` with 200, without a session: `/login`, `/sales/123`.
+- [ ] `/assets/x.js`, when missing, stays a 404 even with `Accept: text/html`. So do other methods and requests that accept only JSON. Without a build, `/login` is a plain 404 that shows no file path.
 
 ### Server and `npm run user:create`
 - [ ] `server.ts` listens on `127.0.0.1` only and logs the actual address and port. Test: child process with an explicit `env`, `PORT=0` and no `DATABASE_URL`.
@@ -61,12 +65,13 @@ An admin logs in with a username and password and gets a server-side session. Ev
   - `README.md` (only a short Vietnamese note on `npm run user:create`)
   - `tests/be-017-*.test.mjs` (new)
 - Must not touch: `backend/migrations/001_init.sql`, `backend/migrate.ts`, `frontend/`, `vite.config.ts`, `docs/`, existing tests, `package-lock.json`.
-- Out of scope: roles, deactivating users, registration, email reset, change-password screen, remember-me, serving the SPA for deep links, running migrations or `user:create` on a real database.
+- Out of scope: roles, deactivating users, registration, email reset, change-password screen, remember-me, running migrations or `user:create` on a real database.
 
 ## Tests (written test-first by the area worker)
 Worker commits `test(017)` red first; tests are read-only after that commit.
 - `tests/be-017-auth.test.mjs`: apply the real `backend/migrations/` with `migrate()` on PGlite (adapter and `btree_gist` as in `tests/be-012-schema.test.mjs`), then `app.listen(0, '127.0.0.1')` and `fetch`. Move the limiter's clock with `t.mock.timers.enable({ apis: ['Date'] })`; expire a session by updating its row.
 - `tests/be-017-user-create.test.mjs`: saving, prompt, script failures, `server.ts` address.
+- `tests/be-017-pages.test.mjs`: start `server.ts` by absolute path as a child process (`PORT=0`, explicit `env`) with `cwd` set to a temporary directory that has its own `dist/frontend/index.html`, and once with an empty one. The static path is relative to `cwd`, so no build is needed.
 - Runner setup: none.
 
 ## Contract changes
