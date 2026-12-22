@@ -136,31 +136,31 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 - Request: `?from&to&customerId&supplierId`, all optional; dates inclusive, `from <= to`. `supplierId` keeps sales with at least one line of that supplier and returns all their lines.
 - Response: 200 `{ "items": Sale[] }`, newest first (date, then code), no paging
 - Errors: 400; 401; 500
-- Status: agreed (spec 015)
+- Status: implemented (spec 015)
 
 ### GET /api/sales/:id
 - Request: none
 - Response: 200 `{ "item": Sale }`
 - Errors: 401; 404 (unknown id or not a uuid); 500
-- Status: agreed (spec 015)
+- Status: implemented (spec 015)
 
 ### POST /api/sales
 - Request: `SaleInput`
 - Response: 201 `{ "item": Sale }`
 - Errors: 400 (also an unknown customer, supplier or seafood); 401; 403; 409 `PERIOD_CLOSED` (the date is inside a closed or settled statement of that customer, or of the supplier of a line with `deadQuantity` > 0); 500
-- Status: agreed (spec 015)
+- Status: implemented (spec 015)
 
 ### PUT /api/sales/:id
 - Request: `SaleInput`; replaces the whole sale, items included
 - Response: 200 `{ "item": Sale }`
 - Errors: 400 (as `POST`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `PERIOD_CLOSED` (customer: only when the date or customer changes; supplier: only when the date changes or the total `deadQuantity` of a supplier and seafood goes up); 500
-- Status: agreed (spec 015)
+- Status: implemented (spec 015)
 
 ### DELETE /api/sales/:id
 - Request: no body
 - Response: 204
 - Errors: 401; 403; 404; 409 `SALE_LOCKED`; 500
-- Status: agreed (spec 015)
+- Status: implemented (spec 015)
 
 ## Statements (spec 016)
 The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". More codes, all 409 with a message ready to show:
