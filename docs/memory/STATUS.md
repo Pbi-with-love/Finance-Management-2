@@ -17,9 +17,10 @@ Topic: TBD
 - 012 be-db-schema (BE only): `backend/migrations/001_init.sql` (schema of `docs/erd.md`) and the runner `npm run db:migrate`, tested on PGlite. Merged 4521525; the migration has NOT been applied to the real database (needs the user's approval; first check `SELECT lower('ĐẤ') = 'đấ'`).
 - 013 fe-default-supplier (FE only, mock data): optional default supplier per customer, prefilled on new sales. Merged 3751021; e2e not run.
 - 017 be-auth (BE only): login, logout, `/api/auth/me`, a session check on every `/api` route, `npm run user:create` (`backend/migrations/002_auth.sql`). Merged 7bf7af9. Migrations 001 and 002 are NOT applied to the real database and no account exists yet.
+- 018 fe-login (FE only): `/login`, session guard and logout on top of the 017 auth API; business data is still mock. Merged 366e6c2. Login has only been checked with a mocked API (the Integrate step is pending). Migrations 001 and 002 are not applied to the real database. Pushing `main` makes the static Vercel site show only the server-unreachable screen until the API is deployed.
 
 ## In progress
--
+- 014 be-catalog-prices-api: being built by a BE worker.
 
 ## Blockers
 -

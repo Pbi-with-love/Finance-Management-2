@@ -3,7 +3,7 @@
 ## FE (spec 001)
 - React 19 + TypeScript + Vite (`root: frontend`), Tailwind 4, shadcn/ui, React Router; `@` -> `frontend/src`.
 - `app/` router and layout; `pages/` per route; `components/ui/` (shadcn), `components/shared/`; `lib/` calc, format and keyboard entry navigation (`entryNav.ts`); `mock/` types, data, store.
-- Data flow: pages read the in-memory mock store; no API calls or auth yet.
+- Data flow: pages read the in-memory mock store. The only API calls are auth (spec 018): router loaders and actions check the session and log in and out, through `lib/api.ts` (`api()`, `ApiError`) and `lib/session.ts`.
 
 ## BE (approved direction 2026-12-22; built by specs 012, 014-017)
 - Express 5 + `pg` with plain SQL, zod for input. No ORM: the schema relies on an exclusion constraint, partial unique indexes and `NULLS NOT DISTINCT`, which Prisma cannot express. This replaces Prisma in the product brief.
