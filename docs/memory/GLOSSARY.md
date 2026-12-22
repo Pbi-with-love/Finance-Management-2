@@ -15,3 +15,4 @@ One term per line: `Term` — meaning. Same names in specs, tests and code.
 - `Daily price` (`DailyPrice`, `daily_prices`) — VND/kg of one seafood on one day: the general price ("Giá bán chung", `customerId` null) or a customer price ("Giá riêng"), which wins over the general one for that customer.
 - `Locked sale` (`isLocked`) — a sale with a line in a closed or settled statement, customer or supplier; it cannot be edited or deleted until that statement is cancelled.
 - `Closed period` (`PERIOD_CLOSED`) — the days of a closed or settled statement, both ends included. Customer: no sale of that customer can be created on or moved to them. Supplier: no dead quantity of that supplier can be added on them.
+- `Expected total` (`expectedTotal`) — the total the user saw and confirmed when closing a statement; the server only compares it with its own total and refuses with `STATEMENT_CHANGED` when they differ.

@@ -161,3 +161,48 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 - Response: 204
 - Errors: 401; 403; 404; 409 `SALE_LOCKED`; 500
 - Status: agreed (spec 015)
+
+## Statements (spec 016)
+The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". More codes, all 409 with a message ready to show:
+
+| Code | Message |
+|---|---|
+| `PERIOD_OVERLAP` | Kỳ bảng kê trùng với BK0002 (06/11/2026 – 06/12/2026). Fallback without details: Kỳ bảng kê trùng với bảng kê khác của đối tác này |
+| `STATEMENT_EMPTY` | Không có giao dịch chưa chốt trong khoảng thời gian đã chọn |
+| `DEAD_PRICE_MISSING` | Chưa nhập đủ giá cua chết |
+| `STATEMENT_CHANGED` | Phiếu bán trong kỳ đã thay đổi. Vui lòng tải lại và kiểm tra trước khi chốt. |
+| `STATEMENT_NOT_CLOSED` | `settle`: Chỉ có thể thanh toán bảng kê đang ở trạng thái Đã chốt. `cancel`: Chỉ có thể hủy chốt bảng kê đang ở trạng thái Đã chốt (both without a final period) |
+
+- `Statement`: `{ id, code, type: "CUSTOMER" | "SUPPLIER", customerId: uuid | null, supplierId: uuid | null, partyName, startDate, endDate, totalAmount, status: "CLOSED" | "SETTLED" | "CANCELLED", closedAt, settledAt: timestamp | null, createdAt, updatedAt }`. `code` (`BK0001`) is for display; paths use `id`. The id of the other party type is `null`.
+- `StatementItem`: `{ id, saleItemId: uuid | null, transactionDate, seafoodName, quantity, deadQuantity, unitPrice, amount }`. CUSTOMER: `quantity` is sold kg and `amount` is (`quantity` - `deadQuantity`) x `unitPrice`. SUPPLIER: `quantity` is dead kg, `deadQuantity` is 0 and `unitPrice` is the dead price. `saleItemId` can be `null` only in a cancelled statement.
+- No preview endpoint: if the period overlaps no closed or settled statement of the party, the lines are all lines of `GET /api/sales` in the period (CUSTOMER: that customer's; SUPPLIER: that supplier's with `deadQuantity` > 0). Round each line, then sum.
+
+### GET /api/statements
+- Request: none
+- Response: 200 `{ "items": Statement[] }`, all types and statuses, without lines, last closed first, no paging
+- Errors: 401; 500
+- Status: agreed (spec 016)
+
+### GET /api/statements/:id
+- Request: none
+- Response: 200 `{ "item": Statement & { items: StatementItem[] } }`, lines by date
+- Errors: 401; 404 (unknown id or not a uuid); 500
+- Status: agreed (spec 016)
+
+### POST /api/statements
+- Request: `{ type: "CUSTOMER", partyId, startDate, endDate, expectedTotal }` or `{ type: "SUPPLIER", partyId, startDate, endDate, expectedTotal, deadPrices: { seafoodId, unitPrice }[] }`, every field required, `startDate <= endDate`. `deadPrices` holds integer VND/kg > 0, each seafood at most once; prices for seafood without lines are ignored. `expectedTotal` is the total the user confirmed (integer VND >= 0). The server picks the lines, computes the total and only compares it with `expectedTotal`.
+- Response: 201 `{ "item": Statement }`, status `CLOSED`; its sales are now locked
+- Errors: 400 (also an unknown party); 401; 403; 409 `PERIOD_OVERLAP`, `STATEMENT_EMPTY`, `DEAD_PRICE_MISSING` or `STATEMENT_CHANGED` (nothing saved; on `STATEMENT_CHANGED`, reload the sales and let the user confirm again); 500
+- Status: agreed (spec 016)
+
+### POST /api/statements/:id/settle
+- Request: no body
+- Response: 200 `{ "item": Statement }`, status `SETTLED`
+- Errors: 401; 403; 404; 409 `STATEMENT_NOT_CLOSED`; 500
+- Status: agreed (spec 016)
+
+### POST /api/statements/:id/cancel
+- Request: no body
+- Response: 200 `{ "item": Statement }`, status `CANCELLED`; its lines are released and its period is free again
+- Errors: 401; 403; 404; 409 `STATEMENT_NOT_CLOSED`; 500
+- Status: agreed (spec 016)
