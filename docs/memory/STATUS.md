@@ -21,12 +21,17 @@ Topic: TBD
 - 014 be-catalog-prices-api (BE only): customers, suppliers, seafood and daily-prices endpoints, plus the four 017 review follow-ups. Merged f97127f; after the merge `npm test` 131/131, `tsc` and build pass. Tested without Neon.
 - 015 be-sales-api (BE only): sales list, detail, create, replace and delete, with statement locks, the closed customer period and rule B (no added dead quantity in a closed supplier period; user decision 2026-12-22, may change later). Merged eb271d3; after the merge `npm test` 145/145, `tsc` and build pass. Tested without Neon.
 - 016 be-statements-api (BE only): statement list, detail, close, settle and cancel (`backend/statements.ts`). Merged b646e2f; after the merge `npm test` 154/154, `tsc` and build pass. Tested without Neon.
+- 019 be-price-lock (BE only): all price writes take one advisory lock (`12003`), so overlapping `PUT /api/daily-prices` no longer deadlock; fixed "xưởng Xưởng" in the supplier `PERIOD_CLOSED` message. Merged 5b940b5; after the merge `npm test` 158/158, `tsc` and build pass. The orchestrator's parallel check on a local PostgreSQL 17 passed on 1fb820c (160/160 overlapping saves returned 200; before the fix 89/160 failed).
+- 2026-12-22: the whole backend was checked end to end through the real server on a local PostgreSQL 17 (not Neon).
 
 ## Database
 - `001_init.sql` and `002_auth.sql` were applied to the real Neon database on 2026-12-22 by the orchestrator with the user's approval (it was empty before; PostgreSQL 18.7; `lower()` handles Vietnamese capitals). No account has been created yet as far as we know.
 
 ## In progress
 -
+
+## On hold
+- Frontend wiring to the backend APIs is on hold by the user's decision (2026-12-22).
 
 ## Blockers
 -
