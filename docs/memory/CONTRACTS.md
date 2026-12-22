@@ -126,7 +126,7 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 | Code | Message |
 |---|---|
 | `SALE_LOCKED` | `PUT`: Không thể sửa phiếu đã chốt bảng kê. `DELETE`: Không thể xóa phiếu đã chốt bảng kê (both without a final period) |
-| `PERIOD_CLOSED` | Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. |
+| `PERIOD_CLOSED` | Customer period: Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. Supplier period: Ngày 05/12/2026 đã nằm trong bảng kê BK0002 của xưởng Đạt. Vui lòng chọn ngày thuộc kỳ sau của xưởng. If both apply, the customer one is sent. |
 
 - `Sale`: `{ id, code, customerId, saleDate, note: string | null, isLocked, totalAmount, items: SaleItem[], createdAt, updatedAt }`. `code` (`PK0044`) is for display; paths use `id`. `isLocked`: a line is in a closed or settled statement, so the sale cannot be edited or deleted.
 - `SaleItem`: `{ id, supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice, amount }`, in entry order. Quantities are kg with at most 3 decimals; `unitPrice`, `amount` and `totalAmount` are integer VND. Line ids change on every `PUT`.
@@ -147,13 +147,13 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 ### POST /api/sales
 - Request: `SaleInput`
 - Response: 201 `{ "item": Sale }`
-- Errors: 400 (also an unknown customer, supplier or seafood); 401; 403; 409 `PERIOD_CLOSED` (the date is inside a closed or settled statement of that customer); 500
+- Errors: 400 (also an unknown customer, supplier or seafood); 401; 403; 409 `PERIOD_CLOSED` (the date is inside a closed or settled statement of that customer, or of the supplier of a line with `deadQuantity` > 0); 500
 - Status: agreed (spec 015)
 
 ### PUT /api/sales/:id
 - Request: `SaleInput`; replaces the whole sale, items included
 - Response: 200 `{ "item": Sale }`
-- Errors: 400 (as `POST`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `PERIOD_CLOSED` (only when the date or customer changes); 500
+- Errors: 400 (as `POST`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `PERIOD_CLOSED` (customer: only when the date or customer changes; supplier: only when the date changes or the total `deadQuantity` of a supplier and seafood goes up); 500
 - Status: agreed (spec 015)
 
 ### DELETE /api/sales/:id
