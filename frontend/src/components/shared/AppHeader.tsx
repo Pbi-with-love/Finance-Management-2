@@ -1,6 +1,16 @@
 import * as React from 'react'
-import { Calendar, Menu } from 'lucide-react'
+import { Calendar, ChevronDown, LogOut, Menu } from 'lucide-react'
+import { useNavigation, useSubmit } from 'react-router'
+import { useSessionUser } from '@/app/session'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Sheet,
   SheetContent,
@@ -14,6 +24,11 @@ import { Breadcrumbs } from './Breadcrumbs'
 
 export function AppHeader() {
   const [mobileOpen, setMobileOpen] = React.useState(false)
+  const user = useSessionUser()
+  const submit = useSubmit()
+  const navigation = useNavigation()
+  const isLoggingOut = navigation.formAction === '/logout'
+  const initials = user.username.slice(0, 2).toUpperCase()
 
   const businessDateLabel = React.useMemo(
     () => formatDateLong(todayBusinessDate()),
@@ -57,14 +72,46 @@ export function AppHeader() {
           <span>{businessDateLabel}</span>
         </div>
 
-        <div className="flex items-center gap-2 rounded-md px-2 py-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--primary-light)] text-xs font-semibold text-[var(--primary)]">
-            QT
-          </span>
-          <span className="max-w-[120px] truncate text-sm font-medium text-foreground">
-            Quản trị viên
-          </span>
-        </div>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isLoggingOut}
+              aria-label={`Tài khoản ${user.username}`}
+              className="h-auto cursor-pointer gap-2 rounded-md px-2 py-1"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--primary-light)] text-xs font-semibold text-[var(--primary)]"
+              >
+                {initials}
+              </span>
+              <span className="max-w-[120px] truncate text-sm font-medium text-foreground">
+                {user.username}
+              </span>
+              <ChevronDown
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="font-medium break-all">
+              {user.username}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={isLoggingOut}
+              onSelect={() => submit(null, { method: 'post', action: '/logout' })}
+              className="cursor-pointer"
+            >
+              <LogOut aria-hidden="true" />
+              <span>Đăng xuất</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   )
