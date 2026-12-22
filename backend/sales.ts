@@ -32,6 +32,8 @@ const input = z.strictObject({
   }
   return gross <= BigInt(Number.MAX_SAFE_INTEGER) * 1000n && total <= BigInt(Number.MAX_SAFE_INTEGER)
 })
+const version = z.strictObject({ updatedAt: z.iso.datetime({ precision: 3 }) })
+const updateInput = input.safeExtend(version.shape)
 type SaleInput = z.infer<typeof input>
 type SaleRow = {
   id: string, sale_no: string, customer_id: string, sale_date: string, note: string | null,
@@ -167,14 +169,16 @@ export function sales(db: AppDatabase) {
       await lockSalesAndStatements(client)
       const previous = await readSale(client, saleId.data)
       if (previous.isLocked) throw new Refusal('SALE_LOCKED')
-      const parsed = input.safeParse(req.body)
+      const parsed = updateInput.safeParse(req.body)
       if (!parsed.success) throw new Refusal('INVALID_INPUT')
       const data = parsed.data
+      if (data.updatedAt !== previous.updatedAt.toISOString()) throw new Refusal('SALE_CHANGED')
       if (previous.customerId !== data.customerId || previous.saleDate !== data.saleDate) {
         await checkCustomer(client, data)
       }
       await checkDeadPeriod(client, data, previous)
-      await client.query('UPDATE sales SET customer_id=$2, sale_date=$3, note=$4, updated_at=now() WHERE id=$1',
+      await client.query(`UPDATE sales SET customer_id=$2, sale_date=$3, note=$4,
+        updated_at=GREATEST(clock_timestamp(), updated_at + interval '1 millisecond') WHERE id=$1`,
         [previous.id, data.customerId, data.saleDate, data.note])
       await client.query('DELETE FROM sale_items WHERE sale_id=$1', [previous.id])
       return saveItems(client, previous.id, data)
@@ -188,6 +192,9 @@ export function sales(db: AppDatabase) {
       await lockSalesAndStatements(client)
       const sale = await readSale(client, parsed.data)
       if (sale.isLocked) throw new Refusal('SALE_LOCKED', 'Không thể xóa phiếu đã chốt bảng kê')
+      const query = version.safeParse(req.query)
+      if (!query.success) throw new Refusal('INVALID_INPUT')
+      if (query.data.updatedAt !== sale.updatedAt.toISOString()) throw new Refusal('SALE_CHANGED')
       await client.query('DELETE FROM sales WHERE id=$1', [sale.id])
     })
     res.sendStatus(204)

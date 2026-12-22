@@ -154,7 +154,7 @@ test('supplier collects only its dead quantities across buyers and shares locks 
   assert.equal((await query('SELECT * FROM statement_items WHERE statement_id=$1 AND released_at IS NULL', [c.id])).rows.length, 0)
   await change(s.id, 'cancel')
   assert.equal(await locked(a.id), false)
-  await api('sales/' + b.id, 'DELETE', undefined, 204)
+  await api('sales/' + b.id + '?updatedAt=' + b.updatedAt, 'DELETE', undefined, 204)
   assert.deepEqual((await read(s.id)).items.find(i => !i.saleItemId), { ...detail.items[1], saleItemId: null })
   await close(customer)
 })
@@ -171,7 +171,7 @@ test('empty before missing price before stale total, including numeric beyond bi
 
 test('stale sale edit saves nothing, new zero total closes and protects sales', async () => {
   const row = await sell(sale)
-  await api('sales/' + row.id, 'PUT', { ...sale, items: [{ ...line, deadQuantity: 0.5 }] })
+  await api('sales/' + row.id, 'PUT', { ...sale, updatedAt: row.updatedAt, items: [{ ...line, deadQuantity: 0.5 }] })
   assert.equal(await conflict(customer, 'STATEMENT_CHANGED'),
     'Phiếu bán trong kỳ đã thay đổi. Vui lòng tải lại và kiểm tra trước khi chốt.')
   await assertEmpty()

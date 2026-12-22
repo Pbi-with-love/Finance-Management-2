@@ -61,7 +61,10 @@ async function api(method, suffix, body, status = 200, code) {
 }
 
 const post = (body, status = 201) => api('POST', '', body, status)
-const put = (id, body, status) => api('PUT', '/' + id, body, status)
+async function put(id, body, status) {
+  const { updatedAt } = await api('GET', '/' + id)
+  return api('PUT', '/' + id, { updatedAt, ...body }, status)
+}
 
 async function period(type, party, status = 'CLOSED', name = 'Đạt') {
   const { rows } = await query(`INSERT INTO statements
