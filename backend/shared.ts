@@ -14,6 +14,7 @@ export function dbNumber(value: unknown) {
 }
 
 export const constraints = new Map<string, keyof typeof errors>([
+  ['statements_no_overlap', 'PERIOD_OVERLAP'],
   ['sales_customer_id_fkey', 'INVALID_INPUT'],
   ['sale_items_supplier_id_fkey', 'INVALID_INPUT'],
   ['sale_items_seafood_id_fkey', 'INVALID_INPUT'],
@@ -26,6 +27,11 @@ export const constraints = new Map<string, keyof typeof errors>([
 ])
 
 const errors = {
+  PERIOD_OVERLAP: [409, 'Kỳ bảng kê trùng với bảng kê khác của đối tác này'],
+  STATEMENT_EMPTY: [409, 'Không có giao dịch chưa chốt trong khoảng thời gian đã chọn'],
+  DEAD_PRICE_MISSING: [409, 'Chưa nhập đủ giá cua chết'],
+  STATEMENT_CHANGED: [409, 'Phiếu bán trong kỳ đã thay đổi. Vui lòng tải lại và kiểm tra trước khi chốt.'],
+  STATEMENT_NOT_CLOSED: [409, 'Chỉ có thể thanh toán bảng kê đang ở trạng thái Đã chốt'],
   SALE_LOCKED: [409, 'Không thể sửa phiếu đã chốt bảng kê'],
   PERIOD_CLOSED: [409, 'Kỳ đã chốt'],
   NAME_TAKEN: [409, 'Tên đã tồn tại'],

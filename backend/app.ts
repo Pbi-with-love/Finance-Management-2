@@ -3,6 +3,7 @@ import { extname } from 'node:path'
 import { auth, type Database } from './auth.ts'
 import { constraints, fail, Refusal } from './shared.ts'
 import { catalog } from './catalog.ts'
+import { statements } from './statements.ts'
 import { sales } from './sales.ts'
 import { prices } from './prices.ts'
 import type { transaction } from './database.ts'
@@ -42,6 +43,7 @@ export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) 
   app.use('/api', json)
 
   // Add protected API routes here.
+  app.use('/api/statements', statements(db))
   app.use('/api/sales', sales(db))
   app.get('/api/daily-prices', getPrices)
   for (const resource of ['customers', 'suppliers', 'seafood'] as const) {
