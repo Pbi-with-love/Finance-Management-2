@@ -1,4 +1,5 @@
 import type { Response } from 'express'
+import type { PoolClient } from 'pg'
 import { z } from 'zod'
 
 export const id = z.guid().toLowerCase()
@@ -13,6 +14,9 @@ export function dbNumber(value: unknown) {
 }
 
 export const constraints = new Map<string, keyof typeof errors>([
+  ['sales_customer_id_fkey', 'INVALID_INPUT'],
+  ['sale_items_supplier_id_fkey', 'INVALID_INPUT'],
+  ['sale_items_seafood_id_fkey', 'INVALID_INPUT'],
   ['customers_name_key', 'NAME_TAKEN'],
   ['suppliers_name_key', 'NAME_TAKEN'],
   ['seafood_name_key', 'NAME_TAKEN'],
@@ -22,6 +26,8 @@ export const constraints = new Map<string, keyof typeof errors>([
 ])
 
 const errors = {
+  SALE_LOCKED: [409, 'Không thể sửa phiếu đã chốt bảng kê'],
+  PERIOD_CLOSED: [409, 'Kỳ đã chốt'],
   NAME_TAKEN: [409, 'Tên đã tồn tại'],
   INVALID_INPUT: [400, 'Dữ liệu không hợp lệ'],
   UNAUTHENTICATED: [401, 'Vui lòng đăng nhập'],
@@ -33,7 +39,25 @@ const errors = {
   INTERNAL: [500, 'Lỗi máy chủ. Vui lòng thử lại.'],
 } as const
 
-export function fail(res: Response, code: keyof typeof errors) {
-  const [status, message] = errors[code]
-  res.status(status).json({ error: { code, message } })
+type ErrorCode = keyof typeof errors
+
+export function fail(res: Response, code: ErrorCode, message: string = errors[code][1]) {
+  res.status(errors[code][0]).json({ error: { code, message } })
+}
+
+export class Refusal extends Error {
+  readonly code: ErrorCode
+
+  constructor(code: ErrorCode, message?: string) {
+    super(message ?? errors[code][1])
+    this.code = code
+  }
+}
+
+export async function lockSalesAndStatements(client: PoolClient) {
+  await client.query('SELECT pg_advisory_xact_lock($1)', [12002])
+}
+
+export function displayCode(prefix: 'PK' | 'BK', number: string) {
+  return prefix + number.padStart(4, '0')
 }

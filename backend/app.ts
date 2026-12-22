@@ -1,8 +1,9 @@
 import express, { type ErrorRequestHandler } from 'express'
 import { extname } from 'node:path'
 import { auth, type Database } from './auth.ts'
-import { constraints, fail } from './shared.ts'
+import { constraints, fail, Refusal } from './shared.ts'
 import { catalog } from './catalog.ts'
+import { sales } from './sales.ts'
 import { prices } from './prices.ts'
 import type { transaction } from './database.ts'
 
@@ -41,6 +42,7 @@ export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) 
   app.use('/api', json)
 
   // Add protected API routes here.
+  app.use('/api/sales', sales(db))
   app.get('/api/daily-prices', getPrices)
   for (const resource of ['customers', 'suppliers', 'seafood'] as const) {
     app.use('/api/' + resource, catalog(db, resource))
@@ -48,6 +50,7 @@ export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) 
   app.get('/api/auth/me', (_req, res) => res.json({ user: res.locals.user }))
   app.use('/api', (_req, res) => fail(res, 'NOT_FOUND'))
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof Refusal) return fail(res, error.code, error.message)
     if (error?.status >= 400 && error.status < 500) return fail(res, 'INVALID_INPUT')
     const code = constraints.get(error?.constraint)
     if (code) return fail(res, code)
