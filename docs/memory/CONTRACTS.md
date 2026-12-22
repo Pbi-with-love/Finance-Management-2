@@ -156,13 +156,13 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 - Request: `SaleInput & { updatedAt }`, `updatedAt` required; replaces the whole sale, items included
 - Response: 200 `{ "item": Sale }`
 - Errors: 400 (as `POST`, also a missing or malformed `updatedAt`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `SALE_CHANGED`; 409 `PERIOD_CLOSED` (customer: only when the date or customer changes; supplier: only when the date changes or the total `deadQuantity` of a supplier and seafood goes up); 500
-- Status: agreed (spec 020: `updatedAt` and `SALE_CHANGED`; the rest is live since spec 015)
+- Status: implemented (spec 020: `updatedAt` and `SALE_CHANGED`; the rest since spec 015)
 
 ### DELETE /api/sales/:id
 - Request: `?updatedAt=<version>`, required; no body
 - Response: 204
 - Errors: 400 (missing or malformed `updatedAt`, unknown parameter); 401; 403; 404; 409 `SALE_LOCKED`; 409 `SALE_CHANGED`; 500
-- Status: agreed (spec 020: `updatedAt` and `SALE_CHANGED`; the rest is live since spec 015)
+- Status: implemented (spec 020: `updatedAt` and `SALE_CHANGED`; the rest since spec 015)
 
 ## Statements (spec 016)
 The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". More codes, all 409 with a message ready to show:
