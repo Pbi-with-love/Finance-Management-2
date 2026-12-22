@@ -119,7 +119,7 @@ async function checkDeadPeriod(db: Database, { items, saleDate }: SaleInput, pre
      ORDER BY array_position($1::uuid[], supplier_id) LIMIT 1`, [suppliers, saleDate])
   if (rows.length) throw new Refusal('PERIOD_CLOSED',
     periodMessage(saleDate, String(rows[0].statement_no)) +
-    ` của xưởng ${rows[0].party_name}. Vui lòng chọn ngày thuộc kỳ sau của xưởng.`)
+    ` (${rows[0].party_name}). Vui lòng chọn ngày thuộc kỳ sau của xưởng.`)
 }
 
 async function saveItems(db: Database, saleId: string, { items }: SaleInput) {

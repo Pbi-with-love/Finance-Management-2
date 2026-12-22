@@ -64,6 +64,10 @@ export async function lockSalesAndStatements(client: PoolClient) {
   await client.query('SELECT pg_advisory_xact_lock($1)', [12002])
 }
 
+export async function lockPrices(client: PoolClient) {
+  await client.query('SELECT pg_advisory_xact_lock($1)', [12003])
+}
+
 export function displayCode(prefix: 'PK' | 'BK', number: string) {
   return prefix + number.padStart(4, '0')
 }
