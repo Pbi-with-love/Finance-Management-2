@@ -126,7 +126,7 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 | Code | Message |
 |---|---|
 | `SALE_LOCKED` | `PUT`: Không thể sửa phiếu đã chốt bảng kê. `DELETE`: Không thể xóa phiếu đã chốt bảng kê (both without a final period) |
-| `PERIOD_CLOSED` | Customer period: Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. Supplier period: Ngày 05/12/2026 đã nằm trong bảng kê BK0002 của xưởng Đạt. Vui lòng chọn ngày thuộc kỳ sau của xưởng. If both apply, the customer one is sent. |
+| `PERIOD_CLOSED` | Customer period: Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. Supplier period (text changed by spec 019): Ngày 10/12/2026 đã nằm trong bảng kê BK0002 (Xưởng Đạt). Vui lòng chọn ngày thuộc kỳ sau của xưởng. If both apply, the customer one is sent. |
 
 - `Sale`: `{ id, code, customerId, saleDate, note: string | null, isLocked, totalAmount, items: SaleItem[], createdAt, updatedAt }`. `code` (`PK0044`) is for display; paths use `id`. `isLocked`: a line is in a closed or settled statement, so the sale cannot be edited or deleted.
 - `SaleItem`: `{ id, supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice, amount }`, in entry order. Quantities are kg with at most 3 decimals; `unitPrice`, `amount` and `totalAmount` are integer VND. Line ids change on every `PUT`.
