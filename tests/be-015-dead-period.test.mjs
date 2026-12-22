@@ -92,7 +92,7 @@ test('customer refusal precedes first refused supplier and names use statement s
   await period('SUPPLIER', supplier2, 'SETTLED', 'Other')
   await period('SUPPLIER', supplierId)
   const both = { ...sale, items: [{ ...line, supplierId: supplier2 }, dead, { ...dead, supplierId: supplier2 }] }
-  assert.equal(await post(both, 409), 'Ngày 05/12/2026 đã nằm trong bảng kê BK0002 của xưởng Đạt. Vui lòng chọn ngày thuộc kỳ sau của xưởng.')
+  assert.equal(await post(both, 409), 'Ngày 05/12/2026 đã nằm trong bảng kê BK0002 (Đạt). Vui lòng chọn ngày thuộc kỳ sau của xưởng.')
   const saved = await post({ ...sale, customerId: customer2 })
   await period('CUSTOMER', customerId)
   const message = 'Ngày 05/12/2026 đã nằm trong bảng kê BK0003. Vui lòng chọn ngày thuộc kỳ sau.'
