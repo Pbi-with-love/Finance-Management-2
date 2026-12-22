@@ -33,6 +33,7 @@ const errors = {
   STATEMENT_CHANGED: [409, 'Phiếu bán trong kỳ đã thay đổi. Vui lòng tải lại và kiểm tra trước khi chốt.'],
   STATEMENT_NOT_CLOSED: [409, 'Chỉ có thể thanh toán bảng kê đang ở trạng thái Đã chốt'],
   SALE_LOCKED: [409, 'Không thể sửa phiếu đã chốt bảng kê'],
+  SALE_CHANGED: [409, 'Phiếu đã được người khác sửa. Vui lòng tải lại.'],
   PERIOD_CLOSED: [409, 'Kỳ đã chốt'],
   NAME_TAKEN: [409, 'Tên đã tồn tại'],
   INVALID_INPUT: [400, 'Dữ liệu không hợp lệ'],
