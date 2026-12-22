@@ -23,6 +23,6 @@
 | 014 | customers, suppliers, seafood | `GET`, `POST /api/<resource>`; `PATCH /api/<resource>/:id` (name, category, default supplier, active) |
 | 014 | daily prices | `GET /api/daily-prices?from&to`; `PUT /api/daily-prices` (batch upsert and delete, all or nothing) |
 | 015 | sales | `GET /api/sales?from&to&customerId&supplierId`; `GET`, `PUT`, `DELETE /api/sales/:id`; `POST /api/sales` |
-| 016 | statements | `GET /api/statements`; `GET /api/statements/:id`; `POST /api/statements/preview`; `POST /api/statements`; `POST /api/statements/:id/settle`; `POST /api/statements/:id/cancel` |
+| 016 | statements | `GET /api/statements`; `GET /api/statements/:id`; `POST /api/statements`; `POST /api/statements/:id/settle`; `POST /api/statements/:id/cancel` |
 
 The dead-seafood tree and the dashboard are derived from sales and statements, so they need no endpoints of their own. Backup and import are not planned yet.
