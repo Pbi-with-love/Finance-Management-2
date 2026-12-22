@@ -1,25 +1,10 @@
 import crypto from 'node:crypto'
 import type { Request, Response, NextFunction } from 'express'
 import type { PoolClient } from 'pg'
+import { fail } from './shared.ts'
 
 export type Database = Pick<PoolClient, 'query'>
 export const validUsername = /^[a-z0-9._@+-]{3,64}$/
-
-const errors = {
-  INVALID_INPUT: [400, 'Dữ liệu không hợp lệ'],
-  UNAUTHENTICATED: [401, 'Vui lòng đăng nhập'],
-  SESSION_EXPIRED: [401, 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'],
-  INVALID_CREDENTIALS: [401, 'Sai tên đăng nhập hoặc mật khẩu'],
-  CROSS_SITE: [403, 'Yêu cầu bị từ chối'],
-  NOT_FOUND: [404, 'Không tìm thấy'],
-  TOO_MANY_ATTEMPTS: [429, 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.'],
-  INTERNAL: [500, 'Lỗi máy chủ. Vui lòng thử lại.'],
-} as const
-
-export function fail(res: Response, code: keyof typeof errors) {
-  const [status, message] = errors[code]
-  res.status(status).json({ error: { code, message } })
-}
 
 function derive(password: string, salt: Buffer, N: number, r: number, p: number) {
   return new Promise<Buffer>((resolve, reject) => {
@@ -93,6 +78,7 @@ export function auth(db: Database) {
       res.json({ user: { id: user.id, username: user.username } })
     } catch (error) {
       entry.count--
+      if (!entry.count && attempts.get(name) === entry) attempts.delete(name)
       throw error
     }
   }
