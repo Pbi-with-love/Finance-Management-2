@@ -13,3 +13,5 @@ One term per line: `Term` — meaning. Same names in specs, tests and code.
 - `User` (`users`) — an admin account that can log in, no roles; `username` is stored trimmed and in lower case. Not a customer.
 - `Session` (`sessions`) — one login of a user, valid for 7 days or until logout; the browser holds its token in the `fm_session` cookie, the database only a hash.
 - `Daily price` (`DailyPrice`, `daily_prices`) — VND/kg of one seafood on one day: the general price ("Giá bán chung", `customerId` null) or a customer price ("Giá riêng"), which wins over the general one for that customer.
+- `Locked sale` (`isLocked`) — a sale with a line in a closed or settled statement, customer or supplier; it cannot be edited or deleted until that statement is cancelled.
+- `Closed period` (`PERIOD_CLOSED`) — the days of a customer's closed or settled statement, both ends included; no sale of that customer can be created on or moved to them.

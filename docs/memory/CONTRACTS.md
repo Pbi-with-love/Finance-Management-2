@@ -119,3 +119,45 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500). Ids a
 - Response: 200 `{ "items": DailyPrice[] }`, the saved `upserts`. All or nothing. Removing a price that does not exist is not an error.
 - Errors: 400 (also an unknown seafood or customer in `upserts`); 401; 403; 500
 - Status: agreed (spec 014)
+
+## Sales (spec 015)
+The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". Two more codes, both 409 with a message ready to show:
+
+| Code | Message |
+|---|---|
+| `SALE_LOCKED` | `PUT`: Không thể sửa phiếu đã chốt bảng kê. `DELETE`: Không thể xóa phiếu đã chốt bảng kê (both without a final period) |
+| `PERIOD_CLOSED` | Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. |
+
+- `Sale`: `{ id, code, customerId, saleDate, note: string | null, isLocked, totalAmount, items: SaleItem[], createdAt, updatedAt }`. `code` (`PK0044`) is for display; paths use `id`. `isLocked`: a line is in a closed or settled statement, so the sale cannot be edited or deleted.
+- `SaleItem`: `{ id, supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice, amount }`, in entry order. Quantities are kg with at most 3 decimals; `unitPrice`, `amount` and `totalAmount` are integer VND. Line ids change on every `PUT`.
+- `SaleInput`: `{ customerId, saleDate, note: string | null, items: { supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice }[] }`, every field required, at least one item. `soldQuantity` > 0, `0 <= deadQuantity <= soldQuantity`, `unitPrice` >= 0. The server computes the amounts. Body up to 100 kB.
+
+### GET /api/sales
+- Request: `?from&to&customerId&supplierId`, all optional; dates inclusive, `from <= to`. `supplierId` keeps sales with at least one line of that supplier and returns all their lines.
+- Response: 200 `{ "items": Sale[] }`, newest first (date, then code), no paging
+- Errors: 400; 401; 500
+- Status: agreed (spec 015)
+
+### GET /api/sales/:id
+- Request: none
+- Response: 200 `{ "item": Sale }`
+- Errors: 401; 404 (unknown id or not a uuid); 500
+- Status: agreed (spec 015)
+
+### POST /api/sales
+- Request: `SaleInput`
+- Response: 201 `{ "item": Sale }`
+- Errors: 400 (also an unknown customer, supplier or seafood); 401; 403; 409 `PERIOD_CLOSED` (the date is inside a closed or settled statement of that customer); 500
+- Status: agreed (spec 015)
+
+### PUT /api/sales/:id
+- Request: `SaleInput`; replaces the whole sale, items included
+- Response: 200 `{ "item": Sale }`
+- Errors: 400 (as `POST`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `PERIOD_CLOSED` (only when the date or customer changes); 500
+- Status: agreed (spec 015)
+
+### DELETE /api/sales/:id
+- Request: no body
+- Response: 204
+- Errors: 401; 403; 404; 409 `SALE_LOCKED`; 500
+- Status: agreed (spec 015)
