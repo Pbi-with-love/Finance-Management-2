@@ -181,28 +181,28 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 - Request: none
 - Response: 200 `{ "items": Statement[] }`, all types and statuses, without lines, last closed first, no paging
 - Errors: 401; 500
-- Status: agreed (spec 016)
+- Status: implemented (spec 016)
 
 ### GET /api/statements/:id
 - Request: none
 - Response: 200 `{ "item": Statement & { items: StatementItem[] } }`, lines by date
 - Errors: 401; 404 (unknown id or not a uuid); 500
-- Status: agreed (spec 016)
+- Status: implemented (spec 016)
 
 ### POST /api/statements
 - Request: `{ type: "CUSTOMER", partyId, startDate, endDate, expectedTotal }` or `{ type: "SUPPLIER", partyId, startDate, endDate, expectedTotal, deadPrices: { seafoodId, unitPrice }[] }`, every field required, `startDate <= endDate`. `deadPrices` holds integer VND/kg > 0, each seafood at most once; prices for seafood without lines are ignored. `expectedTotal` is the total the user confirmed (integer VND >= 0). The server picks the lines, computes the total and only compares it with `expectedTotal`.
 - Response: 201 `{ "item": Statement }`, status `CLOSED`; its sales are now locked
 - Errors: 400 (also an unknown party); 401; 403; 409 `PERIOD_OVERLAP`, `STATEMENT_EMPTY`, `DEAD_PRICE_MISSING` or `STATEMENT_CHANGED` (nothing saved; on `STATEMENT_CHANGED`, reload the sales and let the user confirm again); 500
-- Status: agreed (spec 016)
+- Status: implemented (spec 016)
 
 ### POST /api/statements/:id/settle
 - Request: no body
 - Response: 200 `{ "item": Statement }`, status `SETTLED`
 - Errors: 401; 403; 404; 409 `STATEMENT_NOT_CLOSED`; 500
-- Status: agreed (spec 016)
+- Status: implemented (spec 016)
 
 ### POST /api/statements/:id/cancel
 - Request: no body
 - Response: 200 `{ "item": Statement }`, status `CANCELLED`; its lines are released and its period is free again
 - Errors: 401; 403; 404; 409 `STATEMENT_NOT_CLOSED`; 500
-- Status: agreed (spec 016)
+- Status: implemented (spec 016)
