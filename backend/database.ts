@@ -1,4 +1,4 @@
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 import { checkQuery } from './app.ts'
 
 function createPool(connectionString: string) {
@@ -13,6 +13,8 @@ function createPool(connectionString: string) {
     connectionTimeoutMillis: 30000,
     idleTimeoutMillis: 60000
   })
+  // A checked-out client can disconnect even between queries.
+  pool.on('connect', client => client.on('error', () => {}))
   pool.on('error', error => console.error('Idle PostgreSQL connection failed', error.code))
   return pool
 }
@@ -29,10 +31,27 @@ export async function query(text: string, params?: unknown[]) {
 }
 
 export function checkoutClient() {
-  const pool = getPool()
-  // The pending query reports disconnects. Avoid an uncaught client error while checked out.
-  pool.once('connect', client => client.on('error', () => {}))
-  return pool.connect()
+  return getPool().connect()
+}
+
+export async function transaction<T>(run: (client: PoolClient) => Promise<T>, checkout = checkoutClient) {
+  const client = await checkout()
+  let destroy = false
+  try {
+    await client.query('BEGIN')
+    const result = await run(client)
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK')
+    } catch {
+      destroy = true
+    }
+    throw error
+  } finally {
+    client.release(destroy)
+  }
 }
 
 export async function checkDatabase() {

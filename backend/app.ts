@@ -1,10 +1,16 @@
 import express, { type ErrorRequestHandler } from 'express'
-import { extname, resolve } from 'node:path'
-import { auth, fail, type Database } from './auth.ts'
+import { extname } from 'node:path'
+import { auth, type Database } from './auth.ts'
+import { constraints, fail } from './shared.ts'
+import { catalog } from './catalog.ts'
+import { prices } from './prices.ts'
+import type { transaction } from './database.ts'
 
 export const checkQuery = 'SELECT clock_timestamp() AS checked_at'
 
-const unavailable: Database = { async query() { throw new Error('Missing database') } }
+export type AppDatabase = Database & { transaction: typeof transaction }
+async function missing(): Promise<never> { throw new Error('Missing database') }
+const unavailable: AppDatabase = { query: missing, transaction: missing }
 
 export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) {
   const app = express()
@@ -29,14 +35,22 @@ export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) 
   })
   app.post('/api/auth/login', json, login)
   app.post('/api/auth/logout', logout)
-  app.use('/api', session, json)
+  app.use('/api', session)
+  const { getPrices, savePrices } = prices(db)
+  app.put('/api/daily-prices', express.json({ limit: '1mb' }), savePrices)
+  app.use('/api', json)
 
   // Add protected API routes here.
+  app.get('/api/daily-prices', getPrices)
+  for (const resource of ['customers', 'suppliers', 'seafood'] as const) {
+    app.use('/api/' + resource, catalog(db, resource))
+  }
   app.get('/api/auth/me', (_req, res) => res.json({ user: res.locals.user }))
   app.use('/api', (_req, res) => fail(res, 'NOT_FOUND'))
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
-    if (['entity.parse.failed', 'entity.too.large', 'request.size.invalid',
-      'charset.unsupported', 'encoding.unsupported'].includes(error?.type)) return fail(res, 'INVALID_INPUT')
+    if (error?.status >= 400 && error.status < 500) return fail(res, 'INVALID_INPUT')
+    const code = constraints.get(error?.constraint)
+    if (code) return fail(res, code)
     console.error(error?.code ?? 'INTERNAL')
     fail(res, 'INTERNAL')
   }
@@ -45,7 +59,7 @@ export function createApp(checkDatabase: () => Promise<Date>, db = unavailable) 
   app.use(express.static('dist/frontend'))
   app.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method) || extname(req.path) || !req.accepts('html')) return next()
-    res.sendFile(resolve('dist/frontend/index.html'), error => {
+    res.sendFile('index.html', { root: 'dist/frontend' }, error => {
       if (error) next('status' in error && error.status === 404 ? undefined : error)
     })
   })
