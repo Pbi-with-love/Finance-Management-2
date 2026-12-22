@@ -69,7 +69,10 @@ async function api(method, suffix, body, status = 200, code) {
 }
 
 const post = (body, status = 201) => api('POST', '', body, status)
-const put = (id, body, status) => api('PUT', '/' + id, body, status)
+async function put(id, body, status) {
+  const { updatedAt } = await api('GET', '/' + id)
+  return api('PUT', '/' + id, { updatedAt, ...body }, status)
+}
 
 async function period(type, party, status = 'CLOSED', name = 'Đạt') {
   const { rows } = await query(`INSERT INTO statements
@@ -129,7 +132,7 @@ test('sales write lock first, compute exact amounts, replace all fields and casc
   assert.ok(items.every(item => item.id !== changed.items[0].id))
   assert.deepEqual(changed, { ...saved, ...next, updatedAt: changed.updatedAt, totalAmount: 1,
     items: [{ ...line, amount: 1, id: changed.items[0].id }] })
-  await api('DELETE', '/' + id, undefined, 204)
+  await api('DELETE', '/' + id + '?updatedAt=' + changed.updatedAt, undefined, 204)
   assert.deepEqual(await api('GET', ''), [])
   assert.deepEqual((await query('SELECT id FROM sale_items')).rows, [])
   const locks = queries.flatMap(([sql], i) => sql === 'BEGIN' ? [queries[i+1]] : [])
@@ -196,8 +199,8 @@ for (const [type,status] of [['CUSTOMER','CLOSED'], ['SUPPLIER','SETTLED'], ['CU
       assert.deepEqual(await api('GET', path), { ...saved, isLocked: true })
     } else {
       await post(sale)
-      await put(saved.id, sale)
-      await api('DELETE', path, undefined, 204)
+      const changed = await put(saved.id, sale)
+      await api('DELETE', path + '?updatedAt=' + changed.updatedAt, undefined, 204)
       assert.deepEqual((await query('SELECT sale_item_id FROM statement_items')).rows, [{ sale_item_id: null }])
     }
   })
