@@ -121,16 +121,18 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500). Ids a
 - Status: implemented (spec 014)
 
 ## Sales (spec 015)
-The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". Two more codes, both 409 with a message ready to show:
+The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". Three more codes, all 409 with a message ready to show:
 
 | Code | Message |
 |---|---|
+| `SALE_CHANGED` (spec 020) | Phiếu đã được người khác sửa. Vui lòng tải lại. |
 | `SALE_LOCKED` | `PUT`: Không thể sửa phiếu đã chốt bảng kê. `DELETE`: Không thể xóa phiếu đã chốt bảng kê (both without a final period) |
 | `PERIOD_CLOSED` | Customer period: Ngày 05/12/2026 đã nằm trong bảng kê BK0001. Vui lòng chọn ngày thuộc kỳ sau. Supplier period (text changed by spec 019): Ngày 10/12/2026 đã nằm trong bảng kê BK0002 (Xưởng Đạt). Vui lòng chọn ngày thuộc kỳ sau của xưởng. If both apply, the customer one is sent. |
 
 - `Sale`: `{ id, code, customerId, saleDate, note: string | null, isLocked, totalAmount, items: SaleItem[], createdAt, updatedAt }`. `code` (`PK0044`) is for display; paths use `id`. `isLocked`: a line is in a closed or settled statement, so the sale cannot be edited or deleted.
 - `SaleItem`: `{ id, supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice, amount }`, in entry order. Quantities are kg with at most 3 decimals; `unitPrice`, `amount` and `totalAmount` are integer VND. Line ids change on every `PUT`.
 - `SaleInput`: `{ customerId, saleDate, note: string | null, items: { supplierId, seafoodId, soldQuantity, deadQuantity, unitPrice }[] }`, every field required, at least one item. `soldQuantity` > 0, `0 <= deadQuantity <= soldQuantity`, `unitPrice` >= 0. The server computes the amounts. Body up to 100 kB.
+- Version (spec 020): `PUT` and `DELETE` must send the `updatedAt` of the sale the user opened, exactly as received (`2026-12-22T10:00:00.123Z`). If the sale was saved since then, the answer is `SALE_CHANGED` and nothing is written. Every `PUT` returns a new `updatedAt`; use that one for the next save. Refusals come in this order: 404, `SALE_LOCKED`, 400, `SALE_CHANGED`, `PERIOD_CLOSED` (400 for an unknown customer, supplier or seafood comes last).
 
 ### GET /api/sales
 - Request: `?from&to&customerId&supplierId`, all optional; dates inclusive, `from <= to`. `supplierId` keeps sales with at least one line of that supplier and returns all their lines.
@@ -151,16 +153,16 @@ The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do
 - Status: implemented (spec 015)
 
 ### PUT /api/sales/:id
-- Request: `SaleInput`; replaces the whole sale, items included
+- Request: `SaleInput & { updatedAt }`, `updatedAt` required; replaces the whole sale, items included
 - Response: 200 `{ "item": Sale }`
-- Errors: 400 (as `POST`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `PERIOD_CLOSED` (customer: only when the date or customer changes; supplier: only when the date changes or the total `deadQuantity` of a supplier and seafood goes up); 500
-- Status: implemented (spec 015)
+- Errors: 400 (as `POST`, also a missing or malformed `updatedAt`); 401; 403; 404; 409 `SALE_LOCKED`; 409 `SALE_CHANGED`; 409 `PERIOD_CLOSED` (customer: only when the date or customer changes; supplier: only when the date changes or the total `deadQuantity` of a supplier and seafood goes up); 500
+- Status: agreed (spec 020: `updatedAt` and `SALE_CHANGED`; the rest is live since spec 015)
 
 ### DELETE /api/sales/:id
-- Request: no body
+- Request: `?updatedAt=<version>`, required; no body
 - Response: 204
-- Errors: 401; 403; 404; 409 `SALE_LOCKED`; 500
-- Status: implemented (spec 015)
+- Errors: 400 (missing or malformed `updatedAt`, unknown parameter); 401; 403; 404; 409 `SALE_LOCKED`; 409 `SALE_CHANGED`; 500
+- Status: agreed (spec 020: `updatedAt` and `SALE_CHANGED`; the rest is live since spec 015)
 
 ## Statements (spec 016)
 The shared rules and codes above apply (session, 400, 401, 403, 404, 500), as do the id, date and unknown-field rules of "Catalog and daily prices". More codes, all 409 with a message ready to show:
