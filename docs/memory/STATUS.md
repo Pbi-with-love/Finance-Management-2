@@ -19,6 +19,7 @@ Topic: TBD
 - 017 be-auth (BE only): login, logout, `/api/auth/me`, a session check on every `/api` route, `npm run user:create` (`backend/migrations/002_auth.sql`). Merged 7bf7af9.
 - 018 fe-login (FE only): `/login`, session guard and logout on top of the 017 auth API; business data is still mock. Merged 366e6c2. Integrate passed on 2026-12-22 against the real `createApp` on PGlite in a browser, NOT on Neon (login, reload, logout, Back, expired session, lockout, API down and retry). Pushing `main` makes the static Vercel site show only the server-unreachable screen until the API is deployed.
 - 014 be-catalog-prices-api (BE only): customers, suppliers, seafood and daily-prices endpoints, plus the four 017 review follow-ups. Merged f97127f; after the merge `npm test` 131/131, `tsc` and build pass. Tested without Neon.
+- 015 be-sales-api (BE only): sales list, detail, create, replace and delete, with statement locks, the closed customer period and rule B (no added dead quantity in a closed supplier period; user decision 2026-12-22, may change later). Merged eb271d3; after the merge `npm test` 145/145, `tsc` and build pass. Tested without Neon.
 
 ## Database
 - `001_init.sql` and `002_auth.sql` were applied to the real Neon database on 2026-12-22 by the orchestrator with the user's approval (it was empty before; PostgreSQL 18.7; `lower()` handles Vietnamese capitals). No account has been created yet as far as we know.
